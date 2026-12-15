@@ -1,0 +1,27 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check formatting
+        run: if (gofmt -l .) { throw 'Run gofmt before committing' }
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stats.exe .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skill-stats-windows-amd64
+          path: skill-stats.exe
+          if-no-files-found: error

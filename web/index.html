@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Skill Stats</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="logo" aria-hidden="true"><i></i><i></i><i></i></div>
+    <h1>Skill Stats</h1>
+    <div class="spacer"></div>
+    <button id="refresh"><span aria-hidden="true">↻</span> 刷新</button>
+    <button id="settings">设置</button>
+  </header>
+  <main>
+    <section class="filters" aria-label="筛选">
+      <div id="agents" role="group" aria-label="Agent">
+        <button data-agent="" aria-pressed="true">全部</button>
+        <button data-agent="Codex" aria-pressed="false">Codex</button>
+        <button data-agent="Claude Code" aria-pressed="false">Claude Code</button>
+      </div>
+      <select id="period" aria-label="时间范围">
+        <option value="1">今天</option><option value="7">近 7 天</option>
+        <option value="30" selected>近 30 天</option><option value="0">全部时间</option>
+        <option value="custom">自定义日期</option>
+      </select>
+      <div id="dates" hidden><input type="date" id="start" aria-label="开始日期"> 至 <input type="date" id="end" aria-label="结束日期"></div>
+      <div class="spacer"></div>
+      <input type="search" id="search" placeholder="搜索 Skill" aria-label="搜索 Skill">
+    </section>
+    <div role="alert" id="notice" hidden></div>
+    <section class="metrics" aria-label="统计概览">
+      <div>使用次数<strong id="total">—</strong></div>
+      <div>使用过的 Skills<strong id="skills">—</strong></div>
+      <div>活跃天数<strong id="days">—</strong></div>
+    </section>
+    <div class="panels">
+      <section class="panel">
+        <div class="heading"><h2>Skill 排行</h2><small>使用次数 ↓</small></div>
+        <div class="scroll" id="ranking" aria-label="Skill 排行"></div>
+      </section>
+      <section class="panel" id="details" hidden>
+        <div class="detail-head">
+          <h2 id="name"></h2>
+          <p id="last"></p>
+          <div class="counts"><span>合计 <b id="count"></b></span><span><i class="codex"></i>Codex <b id="codex"></b></span><span><i class="claude"></i>Claude Code <b id="claude"></b></span></div>
+        </div>
+        <div class="heading"><h2>使用记录</h2><small>最新在前</small></div>
+        <div class="scroll" id="history"></div>
+      </section>
+      <section class="panel empty" id="blank">正在读取本地记录…</section>
+    </div>
+    <footer><span role="status" id="status"></span><span>每轮每个 Skill 计一次</span></footer>
+  </main>
+  <dialog id="config">
+    <form id="paths">
+      <h2>数据目录</h2>
+      <p>填写本机配置根目录。留空时使用环境变量或默认位置。</p>
+      <label>Codex<input id="cx" placeholder="~/.codex" spellcheck="false"></label>
+      <label>Claude Code<input id="cc" placeholder="~/.claude" spellcheck="false"></label>
+      <div class="actions"><button type="button" id="cancel">取消</button><button class="primary">保存并刷新</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
