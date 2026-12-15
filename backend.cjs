@@ -1,0 +1,24 @@
+const {spawn}=require('node:child_process')
+const {randomUUID}=require('node:crypto')
+const {createInterface}=require('node:readline')
+const path=require('node:path')
+
+exports.start=async ({handle})=>{
+  const worker=spawn(path.join(__dirname,'stats-worker.exe'),[],{windowsHide:true,stdio:['pipe','pipe','ignore']})
+  const calls=new Map()
+  worker.on('exit',()=>process.exit(1))
+  createInterface({input:worker.stdout}).on('line',line=>{
+    const {ID,Value,Error:message}=JSON.parse(line)
+    const job=calls.get(ID)
+    calls.delete(ID)
+    if(message) job.reject(new Error(message))
+    else job.resolve(Value)
+  })
+  for(const method of require('./plugin.json').methods){
+    handle(method,(_, ...args)=>new Promise((resolve,reject)=>{
+      const id=randomUUID()
+      calls.set(id,{resolve,reject})
+      worker.stdin.write(JSON.stringify({id,method,args})+'\n')
+    }))
+  }
+}

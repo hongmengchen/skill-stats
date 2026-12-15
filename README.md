@@ -8,7 +8,7 @@
 
 ## 开始使用
 
-下载并双击 `skill-stats.exe`。系统需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果没有安装，请选择 Evergreen Runtime。
+[下载安装包](https://github.com/hongmengchen/skill-stats/releases/download/v0.2.0/Skill-Stats-Setup-0.2.0.exe)，也可直接运行便携版 `skill-stats.exe`。在 [Harness Desk](https://github.com/hongmengchen/harness-desk) 中可直接打开内置插件。系统需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果没有安装，请选择 Evergreen Runtime。
 
 应用启动时读取本地 JSONL 日志。默认展示近 30 个自然日，包含今天。可以切换 Agent、选择日期范围，或输入关键词查找 Skill。日期按本机时区计算，起止日期都包含在内。搜索只筛选排行，顶部数字汇总所选 Agent 和日期范围内的全部记录。
 
@@ -39,7 +39,7 @@
 
 ## 隐私
 
-应用在本机解析会话，不上传日志，不安装 Agent 钩子。只有手动检查或下载更新时会访问 GitHub。自定义目录保存在本地 WebView 存储中。统计结果保留在进程内存中，界面只展示 Skill 名称、项目目录名、Agent、时间和触发方式。截图使用合成数据。
+应用在本机解析会话，不上传日志，不安装 Agent 钩子。只有手动检查或下载更新时会访问 GitHub。自定义目录保存在 `~/.config/hmck/skill-stats/settings.json`，与插件共享。请先启动新版独立应用导入旧版 WebView 目录，已有新设置优先。插件包包含同一套 web 页面与 Go 统计进程，通过标准输入输出传输 JSON。统计结果保留在进程内存中，界面只展示 Skill 名称、项目目录名、Agent、时间和触发方式。截图使用合成数据。
 
 ## 本地构建
 

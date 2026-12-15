@@ -1,7 +1,16 @@
-import { Call } from "/wails/runtime.js";
+const {Call} = window.desk ? {} : await import("/wails/runtime.js");
 
 const $ = id => document.getElementById(id);
-const invoke = (method, ...args) => Call.ByName("main.Tracker." + method, ...args);
+const invoke = window.desk?.invoke || ((method, ...args) => Call.ByName("main.Tracker." + method, ...args));
+let prefs;
+async function load() {
+  prefs = await invoke("LoadSettings",localStorage.getItem("cx")||"",localStorage.getItem("cc")||"");
+  if (!window.desk) document.documentElement.dataset.theme=prefs.Theme;
+}
+if (window.desk) {
+  document.querySelector(".updates").hidden = true;
+  $("theme").parentElement.hidden=true;
+}
 const number = n => n.toLocaleString("zh-CN");
 function day(date) {
   return [date.getFullYear(), date.getMonth()+1, date.getDate()]
@@ -131,7 +140,8 @@ async function scan() {
   $("refresh").disabled = $("settings").disabled = true;
   $("status").textContent = "正在扫描本地会话…";
   try {
-    const report = await invoke("Scan", localStorage.getItem("cx") || "", localStorage.getItem("cc") || "");
+    await load();
+    const report = await invoke("Scan",prefs.Codex,prefs.Claude);
     const messages = report.Missing.map(name => name + " 未找到日志目录");
     if (report.Failed) messages.push(report.Failed + " 个文件或目录读取失败");
     if (report.Skipped) messages.push("跳过 " + report.Skipped + " 条异常记录");
@@ -174,7 +184,7 @@ $("check").onclick = async () => {
   button.disabled = true;
   try {
     if (available) {
-      if (["cx","cc"].some(key => $(key).value.trim() !== (localStorage.getItem(key) || ""))) {
+      if (["cx","cc"].some(key => $(key).value.trim() !== (key==="cx"?prefs.Codex:prefs.Claude))) {
         status.textContent = "数据目录有未保存的修改，请先保存或取消修改再更新。";
         return;
       }
@@ -202,16 +212,38 @@ $("check").onclick = async () => {
     button.classList.remove("primary");
   } finally { button.disabled = installing; }
 };
-$("settings").onclick = () => {
-  for (const key of ["cx","cc"]) $(key).value = localStorage.getItem(key) || "";
-  updater("Version").then(v => $("version").textContent = v).catch(error);
+$("settings").onclick = async () => {
+  try { await load(); } catch(err) { error(err); return; }
+  $("cx").value=prefs.Codex;
+  $("cc").value=prefs.Claude;
+  $("theme").value=prefs.Theme||"system";
+  if (!window.desk) updater("Version").then(v => $("version").textContent = v).catch(error);
   $("config").showModal();
 };
 $("cancel").onclick = () => $("config").close();
-$("paths").onsubmit = e => {
+$("paths").onsubmit = async e => {
   e.preventDefault();
-  for (const key of ["cx","cc"]) localStorage.setItem(key,$(key).value.trim());
+  try {
+    await invoke("SaveSettings",{Codex:$("cx").value.trim(),Claude:$("cc").value.trim(),Theme:$("theme").value});
+  } catch(err) { alert(String(err)); return; }
   $("config").close();
   scan();
 };
 scan();
+
+const panels=document.querySelector(".panels");
+const grip=node("div","");
+grip.tabIndex=0;
+grip.setAttribute("role","separator");
+grip.setAttribute("aria-label","调整排行宽度");
+grip.style.cssText="position:absolute;top:0;bottom:0;width:10px;cursor:col-resize;left:var(--split,54%)";
+panels.append(grip);
+function resize(n){
+  const percent=Math.max(34,Math.min(60,n));
+  panels.style.setProperty("--split",percent+"%");
+  localStorage.setItem("skillSplit",percent);
+}
+resize(+localStorage.getItem("skillSplit")||54);
+grip.onpointerdown=e=>grip.setPointerCapture(e.pointerId);
+grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId))resize(100*(e.clientX-panels.getBoundingClientRect().left)/panels.clientWidth)};
+grip.onkeydown=e=>{if(["ArrowLeft","ArrowRight"].includes(e.key))resize(+localStorage.getItem("skillSplit")+(e.key==="ArrowLeft"?-2:2))};

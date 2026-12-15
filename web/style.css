@@ -7,7 +7,7 @@
   font-variant-numeric:tabular-nums;
 }
 @media (prefers-color-scheme:dark) {
-  :root {
+  :root:not([data-theme=light]) {
     --bg:#11171c; --paper:#192128; --ink:#ecf3f6; --muted:#a2b1be;
     --line:#303e47; --soft:#253039; --accent:#72dfbe; --tint:#183c36;
     --bar:#51c4a4; --orange:#f59973;
@@ -100,3 +100,12 @@ dialog input {display:block; width:100%; margin:5px 0 16px}
   .panels {gap:10px}
   #agents button {padding-inline:8px}
 }
+
+:root[data-theme=dark]{color-scheme:dark;
+    --bg:#11171c; --paper:#192128; --ink:#ecf3f6; --muted:#a2b1be;
+    --line:#303e47; --soft:#253039; --accent:#72dfbe; --tint:#183c36;
+    --bar:#51c4a4; --orange:#f59973;
+  }
+:root[data-theme=light]{color-scheme:light}
+.panels{grid-template-columns:minmax(280px,var(--split,54%)) minmax(320px,1fr);position:relative}
+header{height:50px} main{padding:14px 16px 0;gap:12px}

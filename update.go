@@ -21,7 +21,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-var appVersion = "v0.1.1"
+var appVersion = "v0.2.0"
 
 const (
 	latestURL  = "https://api.github.com/repos/hongmengchen/skill-stats/releases/latest"
@@ -43,7 +43,7 @@ type update struct {
 	size        int64
 }
 
-// Numeric stable tags only. Compare components numerically, including v0.1.10.
+// Numeric stable tags only. Compare components numerically, including v0.2.00.
 var stable = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 
 func (r release) candidate(current string) (update, error) {

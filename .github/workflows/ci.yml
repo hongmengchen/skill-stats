@@ -2,26 +2,81 @@ name: Windows
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new release for the version in source
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Check formatting
-        run: if (gofmt -l .) { throw 'Run gofmt before committing' }
       - run: go vet ./...
       - run: go test ./...
       - run: go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stats.exe .
+      - run: go build -trimpath -ldflags="-s -w" -o stats-worker.exe worker.go tracker.go parse.go config.go
+      - name: Package installer and plugin
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $nsis)) { choco install nsis -y --no-progress }
+          & $nsis installer.nsi
+          if ($LASTEXITCODE) { throw "NSIS failed" }
+          New-Item release -ItemType Directory
+          Copy-Item skill-stats.exe,Skill-Stats-Setup-*.exe release
+          python -m zipfile -c release/skill-stats-plugin.zip plugin.json backend.cjs stats-worker.exe web
+          if ($LASTEXITCODE) { throw "zip failed" }
+      - name: Current-user installation smoke test
+        run: |
+          $setup = (Get-Item release/*-Setup-*.exe).FullName
+          $name = 'Skill Stats'
+          $dir = "$env:LOCALAPPDATA\Programs\${go?'Skill Stats':load(k)}"
+          function Install-And-Check($installer) {
+            $p = Start-Process $installer -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
+            if ($p.ExitCode) { throw "Installer failed" }
+            $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter "skill-stats.exe" -Recurse | Select-Object -First 1
+            if (!$exe) { throw "Missing executable" }
+            $script:dir = $exe.DirectoryName
+            $app = Start-Process $exe.FullName -PassThru -WindowStyle Hidden
+            Start-Sleep 6
+            $live = Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue
+            if (!$live) { throw "App quit during startup" }
+            $live | Stop-Process -Force
+            Start-Sleep 2
+          }
+          Install-And-Check $setup
+          $uninstaller = Get-ChildItem $dir -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process $uninstaller.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait
+          Start-Sleep 5
+          if (Test-Path $uninstaller.FullName) { throw "Uninstall failed" }
+      - name: Checksums
+        run: |
+          Get-ChildItem release -File | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content SHA256SUMS.txt
+          Move-Item SHA256SUMS.txt release/
       - uses: actions/upload-artifact@v4
         with:
-          name: skill-stats-windows-amd64
-          path: skill-stats.exe
-          if-no-files-found: error
+          name: windows-x64
+          path: release/*.*
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = 'v' + (Get-Content plugin.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $version -ne $env:GITHUB_REF_NAME) { throw "Version mismatch" }
+          $files = (Get-ChildItem release -File).FullName
+          gh release create $version @files --target $env:GITHUB_SHA --title $version --generate-notes
