@@ -1,14 +1,29 @@
-# Skill Stats
+<p align="center">
+  <img src="assets/icon.png" width="88" height="88" alt="Skill Stats Logo">
+</p>
 
-在 Windows 桌面查看 Codex 和 Claude Code 的 Skill 使用排行。选择一个 Skill，就能看到上次使用时间、各 Agent 的使用次数，以及它在哪个项目、什么时候被触发。
+<h1 align="center">Skill Stats</h1>
 
-[下载 Windows x64 版](https://github.com/hongmengchen/skill-stats/releases/latest/download/skill-stats.exe) · [版本与 SHA256 校验文件](https://github.com/hongmengchen/skill-stats/releases/latest) · [MIT 许可](LICENSE)
+<p align="center">查看 Codex 与 Claude Code 的技能使用排行、最近使用时间和逐次记录。</p>
 
-![Skill Stats 桌面界面，展示合成数据](docs/preview.png)
+<p align="center">
+  <a href="https://github.com/hongmengchen/skill-stats/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/hongmengchen/skill-stats?color=2462b6&amp;label=release"></a>
+  <a href="https://github.com/hongmengchen/skill-stats/actions/workflows/ci.yml"><img alt="Windows CI" src="https://github.com/hongmengchen/skill-stats/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2462b6"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/hongmengchen/skill-stats/releases/latest"><strong>下载 Windows x64 安装包</strong></a> · <a href="https://github.com/hongmengchen/skill-stats/releases/latest/download/skill-stats.exe">便携版</a> · <a href="https://github.com/hongmengchen/skill-stats/issues/new/choose">反馈问题</a> · <a href="CONTRIBUTING.md">参与贡献</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/preview-dark.png">
+  <img src="docs/preview.png" width="100%" alt="Skill Stats · 技能使用排行与逐次记录（示例数据）">
+</picture>
 
 ## 开始使用
 
-[下载安装包](https://github.com/hongmengchen/skill-stats/releases/download/v0.3.0/Skill-Stats-Setup-0.3.0.exe)，也可直接运行便携版 `skill-stats.exe`。在 [Harness Desk](https://github.com/hongmengchen/harness-desk) 中可直接打开内置插件。系统需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果没有安装，请选择 Evergreen Runtime。
+从 [最新版本](https://github.com/hongmengchen/skill-stats/releases/latest) 下载 `Skill-Stats-Setup-*.exe`，也可直接运行便携版 `skill-stats.exe`。在 [Harness Desk](https://github.com/hongmengchen/harness-desk) 中可直接打开内置插件。系统需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果没有安装，请选择 Evergreen Runtime。
 
 应用启动时读取本地 JSONL 日志。默认展示近 30 个自然日，包含今天。可以切换 Agent、选择日期范围，或输入关键词查找 Skill。日期按本机时区计算，起止日期都包含在内。搜索只筛选排行，顶部数字汇总所选 Agent 和日期范围内的全部记录。
 
@@ -52,10 +67,18 @@ go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stat
 .\skill-stats.exe
 ```
 
-首版提供 Windows x64 可执行文件。使用 [Wails](https://wails.io/) 构建桌面窗口。
+桌面窗口使用 [Wails](https://wails.io/)。安装包使用 NSIS 构建。
 
-发布新版本时，将 `update.go` 中的 `appVersion` 更新为对应的 `v主版本.次版本.修订号`，按上面的命令构建，在同名 GitHub 正式版中上传 `skill-stats.exe` 和 `checksums.txt` 并标为 Latest。
+发布新版本时，同步更新 `plugin.json`、`update.go` 和 `installer.nsi` 的版本号。推送同版本的 `v` 标签会触发 [Windows 工作流](.github/workflows/ci.yml)，发布安装包、便携版、插件 ZIP 和 `SHA256SUMS.txt`。
 
 ## 参考项目
 
 [Skilled](https://github.com/av/skilled) 的跨 Agent 排行、[skill-trace](https://github.com/Gamehu/skill-trace) 的逐次记录、[Skill Tracker](https://github.com/CcZzJiooo/skill-tracker) 的本地扫描与去重设计启发了这个项目。
+
+## 相关项目
+
+[Harness Desk](https://github.com/hongmengchen/harness-desk) · [Git Branch Manager](https://github.com/hongmengchen/git-branch-manager) · [Harness Sessions](https://github.com/hongmengchen/harness-sessions)
+
+## 开源许可
+
+本项目采用 [MIT License](LICENSE)。第三方依赖遵循各自的许可证。
