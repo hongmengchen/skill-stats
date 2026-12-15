@@ -23,7 +23,7 @@
 
 ## 终端和脚本
 
-下载 [Windows x64 通用包](https://github.com/hongmengchen/skill-stats/releases/latest/download/skill-stats-plugin.zip)，对照 SHA256SUMS.txt 校验后解压。独立终端需要 Node.js 24，可直接运行同名 .cmd。Desk 内置终端复用宿主运行时。安装桌面应用仍可使用原安装器。
+下载 [Windows x64 通用包](https://github.com/hongmengchen/skill-stats/releases/latest/download/skill-stats-plugin.zip)，对照 SHA256SUMS.txt 校验后解压。独立终端需要 Node.js 24，可直接运行同名 .cmd。Desk 内的 TUI 也需要 PATH 中的 Node.js 24。安装桌面应用仍可使用原安装器。
 
 ```powershell
 node cli.cjs --help
@@ -83,7 +83,7 @@ go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stat
 
 桌面窗口使用 [Wails](https://wails.io/)。安装包使用 NSIS 构建。
 
-发布新版本时，同步更新 `plugin.json`、`update.go` 和 `installer.nsi` 的版本号。推送同版本的 `v` 标签会触发 [Windows 工作流](.github/workflows/ci.yml)，发布安装包、便携版、插件 ZIP 和 `SHA256SUMS.txt`。
+发布新版本时，同步更新 `plugin.json`、`update.go` 和 `installer.nsi` 的版本号。
 
 ## 参考项目
 
@@ -96,3 +96,5 @@ go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stat
 ## 开源许可
 
 本项目采用 [MIT License](LICENSE)。第三方依赖遵循各自的许可证。
+
+发布统一使用 [Release channels](.github/workflows/release.yml)。参见 [渠道和版本规则](https://github.com/hongmengchen/harness-desk/blob/main/distribution/README.md)。
