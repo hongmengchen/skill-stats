@@ -8,7 +8,7 @@
 
 ## 开始使用
 
-[下载安装包](https://github.com/hongmengchen/skill-stats/releases/download/v0.2.0/Skill-Stats-Setup-0.2.0.exe)，也可直接运行便携版 `skill-stats.exe`。在 [Harness Desk](https://github.com/hongmengchen/harness-desk) 中可直接打开内置插件。系统需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果没有安装，请选择 Evergreen Runtime。
+[下载安装包](https://github.com/hongmengchen/skill-stats/releases/download/v0.3.0/Skill-Stats-Setup-0.3.0.exe)，也可直接运行便携版 `skill-stats.exe`。在 [Harness Desk](https://github.com/hongmengchen/harness-desk) 中可直接打开内置插件。系统需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果没有安装，请选择 Evergreen Runtime。
 
 应用启动时读取本地 JSONL 日志。默认展示近 30 个自然日，包含今天。可以切换 Agent、选择日期范围，或输入关键词查找 Skill。日期按本机时区计算，起止日期都包含在内。搜索只筛选排行，顶部数字汇总所选 Agent 和日期范围内的全部记录。
 

@@ -26,6 +26,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - run: go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico assets/icon.ico -o icon_windows_amd64.syso
       - run: go vet ./...
       - run: go test ./...
       - run: go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stats.exe .

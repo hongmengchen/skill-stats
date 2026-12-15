@@ -9,10 +9,10 @@
 </head>
 <body>
   <header>
-    <div class="logo" aria-hidden="true"><i></i><i></i><i></i></div>
+    <img src="icon.svg" alt="">
     <h1>Skill Stats</h1>
     <div class="spacer"></div>
-    <button id="refresh"><span aria-hidden="true">↻</span> 刷新</button>
+    <button id="refresh"><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7"/></svg>刷新</button>
     <button id="settings">设置</button>
   </header>
   <main>
@@ -34,13 +34,13 @@
     <div role="alert" id="notice" hidden></div>
     <section class="metrics" aria-label="统计概览">
       <div>使用次数<strong id="total">—</strong></div>
-      <div>使用过的 Skills<strong id="skills">—</strong></div>
+      <div>活跃技能<strong id="skills">—</strong></div>
       <div>活跃天数<strong id="days">—</strong></div>
     </section>
     <div class="panels">
       <section class="panel">
-        <div class="heading"><h2>Skill 排行</h2><small>使用次数 ↓</small></div>
-        <div class="scroll" id="ranking" aria-label="Skill 排行"></div>
+        <div class="heading"><h2>技能排行</h2><small>按使用次数</small></div>
+        <div class="scroll" id="ranking" aria-label="技能排行"></div>
       </section>
       <section class="panel" id="details" hidden>
         <div class="detail-head">

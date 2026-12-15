@@ -234,16 +234,20 @@ scan();
 const panels=document.querySelector(".panels");
 const grip=node("div","");
 grip.tabIndex=0;
+grip.setAttribute("aria-orientation","vertical");
+grip.setAttribute("aria-valuemin","34");
+grip.setAttribute("aria-valuemax","58");
 grip.setAttribute("role","separator");
 grip.setAttribute("aria-label","调整排行宽度");
-grip.style.cssText="position:absolute;top:0;bottom:0;width:10px;cursor:col-resize;left:var(--split,54%)";
+grip.style.cssText="position:absolute;top:0;bottom:0;width:10px;cursor:col-resize;left:calc(var(--split,42%) - 5px)";
 panels.append(grip);
 function resize(n){
-  const percent=Math.max(34,Math.min(60,n));
+  const percent=Math.max(34,Math.min(58,n));
+  grip.setAttribute("aria-valuenow", Math.round(percent));
   panels.style.setProperty("--split",percent+"%");
   localStorage.setItem("skillSplit",percent);
 }
-resize(+localStorage.getItem("skillSplit")||54);
+resize(+localStorage.getItem("skillSplit")||42);
 grip.onpointerdown=e=>grip.setPointerCapture(e.pointerId);
 grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId))resize(100*(e.clientX-panels.getBoundingClientRect().left)/panels.clientWidth)};
 grip.onkeydown=e=>{if(["ArrowLeft","ArrowRight"].includes(e.key))resize(+localStorage.getItem("skillSplit")+(e.key==="ArrowLeft"?-2:2))};
