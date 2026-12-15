@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"regexp"
 )
+
+var validSession = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
 type request struct {
 	ID     string
@@ -44,6 +47,14 @@ func dispatch(t *Tracker, r request) (any, error) {
 	case "GetStats":
 		if arg(0, &f) == nil {
 			return t.GetStats(f), nil
+		}
+	case "ResolveSession":
+		var index int
+		if arg(0, &f) == nil && arg(1, &a) == nil && arg(2, &index) == nil {
+			rows := t.GetHistory(f, a)
+			if index >= 0 && index < len(rows) && validSession.MatchString(rows[index].session) {
+				return rows[index].session, nil
+			}
 		}
 	case "GetHistory":
 		if arg(0, &f) == nil && arg(1, &a) == nil {

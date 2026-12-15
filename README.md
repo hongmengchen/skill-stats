@@ -21,6 +21,20 @@
   <img src="docs/preview.png" width="100%" alt="Skill Stats · 技能使用排行与逐次记录（示例数据）">
 </picture>
 
+## 终端和脚本
+
+下载 [Windows x64 通用包](https://github.com/hongmengchen/skill-stats/releases/latest/download/skill-stats-plugin.zip)，对照 SHA256SUMS.txt 校验后解压。独立终端需要 Node.js 24，可直接运行同名 .cmd。Desk 内置终端复用宿主运行时。安装桌面应用仍可使用原安装器。
+
+```powershell
+node cli.cjs --help
+node cli.cjs rank --project . --json
+node cli.cjs tui
+```
+
+支持 rank、history --skill NAME。按 --agent codex 或 claude、--start 和 --end 日期、--project 完整路径筛选。历史默认不导出完整路径和会话标识。
+
+TUI 用方向键选择、Enter 查看、Esc 返回、q 退出。普通命令不提示输入，`--json` 只向 stdout 输出结果。错误写入 stderr，退出码 0 表示成功、1 表示执行失败、2 表示用法错误、130 表示取消。取消等待不会撤销已提交给共享后台的操作。
+
 ## 开始使用
 
 从 [最新版本](https://github.com/hongmengchen/skill-stats/releases/latest) 下载 `Skill-Stats-Setup-*.exe`，也可直接运行便携版 `skill-stats.exe`。在 [Harness Desk](https://github.com/hongmengchen/harness-desk) 中可直接打开内置插件。系统需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。如果没有安装，请选择 Evergreen Runtime。

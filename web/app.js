@@ -52,6 +52,7 @@ function getFilter() {
 async function update() {
   const id = ++generation;
   const query = getFilter();
+  if(query)query.Project=$("project").value.trim();
   notice(query ? reports : "请选择有效的日期范围，开始日期应早于或等于结束日期。");
   try {
     const stats = query ? await invoke("GetStats", query) : { Total:0, Days:0, Ranks:[] };
@@ -115,12 +116,19 @@ async function showDetail(rank, button) {
     let offset = 0;
     function more() {
       const fragment = document.createDocumentFragment();
-      for (const row of rows.slice(offset,offset+100)) {
+      for (const [i,row] of rows.slice(offset,offset+100).entries()) {
+        const index=offset+i;
         const entry = node("div","","entry");
         const source = node("span",row.Agent);
         source.prepend(node("i","",row.Agent === "Codex" ? "codex" : "claude"));
         const project = node("small",row.Project || "—","label");
         project.title = row.Project;
+        if(window.desk?.route){
+          project.style.cursor="pointer";project.tabIndex=0;
+          project.title+=" · 查看会话";
+          project.onclick=()=>invoke("ResolveSession",filter,selected,index).then(id=>window.desk.route("session",{id,agent:row.Agent==="Codex"?"codex":"claude"})).catch(error)
+          project.onkeydown=e=>{if(e.key==="Enter")project.click()}
+        }
         entry.append(node("time",stamp(row.At)),source,project,node("small",row.Source));
         fragment.append(entry);
       }
@@ -251,3 +259,6 @@ resize(+localStorage.getItem("skillSplit")||42);
 grip.onpointerdown=e=>grip.setPointerCapture(e.pointerId);
 grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId))resize(100*(e.clientX-panels.getBoundingClientRect().left)/panels.clientWidth)};
 grip.onkeydown=e=>{if(["ArrowLeft","ArrowRight"].includes(e.key))resize(+localStorage.getItem("skillSplit")+(e.key==="ArrowLeft"?-2:2))};
+
+$("project").oninput=update;
+window.desk?.on?.("project",ctx=>{$("project").value=ctx.project||"";update()});

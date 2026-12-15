@@ -129,9 +129,18 @@ func (t *Tracker) Scan(customCodex, customClaude string) ScanReport {
 	return report
 }
 
-type Filter struct{ Agent, Start, End string }
+type Filter struct{ Agent, Start, End, Project string }
 
 func (f Filter) matches(r Usage) bool {
+	if f.Project != "" {
+		if r.directory == "" {
+			return false
+		}
+		a, b := filepath.Clean(f.Project), filepath.Clean(r.directory)
+		if a != b && !(os.PathSeparator == 92 && strings.EqualFold(a, b)) {
+			return false
+		}
+	}
 	day := r.At.Format(time.DateOnly)
 	return (f.Agent == "" || f.Agent == r.Agent) && day >= f.Start && (f.End == "" || day <= f.End)
 }

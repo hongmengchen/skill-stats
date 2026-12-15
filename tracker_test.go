@@ -115,3 +115,19 @@ func TestLargeLineAndPrivacy(t *testing.T) {
 		t.Fatal("unexpected private data")
 	}
 }
+
+func TestProjectScope(t *testing.T) {
+	root := t.TempDir()
+	writeLog(t, root, "sessions", "one", cxLog)
+	tr := new(Tracker)
+	tr.Scan(root, root)
+	f := Filter{Project: `C:\repo\demo`}
+	all := tr.GetStats(f)
+	if all.Total == 0 || all.Total != tr.GetStats(Filter{}).Total {
+		t.Fatal(all)
+	}
+	f.Project = `C:\elsewhere\demo`
+	if tr.GetStats(f).Total != 0 {
+		t.Fatal("same folder name leaked across projects")
+	}
+}

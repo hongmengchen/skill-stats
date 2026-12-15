@@ -1,7 +1,7 @@
 {
   "id": "skill-stats",
   "name": "Skill Stats",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "本地 Skill 使用排行与逐次记录",
   "engines": {
     "harnessDesk": "^1.0.0"
@@ -17,6 +17,40 @@
     "GetStats",
     "GetHistory",
     "LoadSettings",
-    "SaveSettings"
-  ]
+    "SaveSettings",
+    "ResolveSession"
+  ],
+  "entries": {
+    "gui": "web/index.html",
+    "service": "backend.cjs",
+    "cli": {
+      "runtime": "node",
+      "file": "cli.cjs"
+    },
+    "tui": {
+      "runtime": "node",
+      "file": "cli.cjs",
+      "args": [
+        "tui"
+      ]
+    }
+  },
+  "protocol": 1,
+  "platforms": [
+    "win32-x64"
+  ],
+  "projectScope": "directory",
+  "contributes": {
+    "events": [
+      "project"
+    ],
+    "commands": [
+      "tui",
+      "help"
+    ],
+    "provides": "skills",
+    "links": [
+      "session"
+    ]
+  }
 }

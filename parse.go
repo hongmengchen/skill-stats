@@ -18,15 +18,16 @@ const (
 
 type Usage struct {
 	Skill, Agent, Project, Source string
+	directory, session            string
 	At                            time.Time
 	turn                          string
 	evidence                      string
 }
 
 type transcript struct {
-	session, project, turn string
-	usages                 []Usage
-	skipped                int
+	session, project, turn, directory string
+	usages                            []Usage
+	skipped                           int
 }
 
 var (
@@ -55,7 +56,7 @@ func (t *transcript) record(agent, name, source, stamp, evidence string) {
 		t.skipped++
 		return
 	}
-	t.usages = append(t.usages, Usage{Skill: name, Agent: agent, Project: t.project,
+	t.usages = append(t.usages, Usage{Skill: name, Agent: agent, Project: t.project, directory: t.directory, session: t.session,
 		Source: source, At: at.Local(), turn: t.turn, evidence: evidence})
 }
 
@@ -99,6 +100,7 @@ func (t *transcript) parseCodex(line []byte) {
 		if p.ID != "" {
 			t.session = p.ID
 		}
+		t.directory = p.Cwd
 		t.project = projectName(p.Cwd)
 		t.turn = t.session + "/initial"
 	case "turn_context", "event_msg":
@@ -109,6 +111,7 @@ func (t *transcript) parseCodex(line []byte) {
 			t.turn = p.TurnID
 		}
 		if p.Cwd != "" {
+			t.directory = p.Cwd
 			t.project = projectName(p.Cwd)
 		}
 	case "response_item":
@@ -186,6 +189,7 @@ func (t *transcript) parseClaude(line []byte) {
 		t.session = row.SessionID
 	}
 	if row.Cwd != "" {
+		t.directory = row.Cwd
 		t.project = projectName(row.Cwd)
 	}
 	raw := row.Message.Content

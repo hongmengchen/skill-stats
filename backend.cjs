@@ -3,10 +3,11 @@ const {randomUUID}=require('node:crypto')
 const {createInterface}=require('node:readline')
 const path=require('node:path')
 
-exports.start=async ({handle})=>{
+exports.start=async ({handle,terminal})=>{
   const worker=spawn(path.join(__dirname,'stats-worker.exe'),[],{windowsHide:true,stdio:['pipe','pipe','ignore']})
   const calls=new Map()
-  worker.on('exit',()=>process.exit(1))
+  let closing=false
+  worker.on('exit',()=>{if(!closing)process.exit(1)})
   createInterface({input:worker.stdout}).on('line',line=>{
     const {ID,Value,Error:message}=JSON.parse(line)
     const job=calls.get(ID)
@@ -21,4 +22,5 @@ exports.start=async ({handle})=>{
       worker.stdin.write(JSON.stringify({id,method,args})+'\n')
     }))
   }
+  if(terminal)return ()=>{closing=true;worker.stdin.end()}
 }
