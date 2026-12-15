@@ -81,6 +81,10 @@ dialog p {margin:8px 0 18px}
 dialog input {display:block; width:100%; margin:5px 0 16px}
 .actions {justify-content:flex-end; margin-top:24px}
 .primary,.primary:hover {background:#087563; color:white}
+.updates {display:grid; grid-template-columns:1fr auto; align-items:center; border-top:1px solid var(--line); margin-top:20px; padding-top:18px}
+.updates h2 {display:inline; margin-right:8px}
+#version {color:var(--muted); font-size:13px}
+#updateStatus {grid-column:1 / -1; margin-bottom:0; overflow-wrap:anywhere}
 @media (max-height:660px) {
   header {height:52px}
   main {gap:10px; padding-top:10px}

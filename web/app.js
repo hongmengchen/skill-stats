@@ -162,8 +162,49 @@ $("period").onchange = () => {
 $("start").onchange = $("end").onchange = update;
 $("search").oninput = renderRanking;
 $("refresh").onclick = scan;
+const updater = (method, ...args) => Call.ByName("main.Updater." + method, ...args);
+let available = "";
+let installing = false;
+$("config").oncancel = e => {
+  if (installing) e.preventDefault();
+};
+$("check").onclick = async () => {
+  const button = $("check");
+  const status = $("updateStatus");
+  button.disabled = true;
+  try {
+    if (available) {
+      if (["cx","cc"].some(key => $(key).value.trim() !== (localStorage.getItem(key) || ""))) {
+        status.textContent = "数据目录有未保存的修改，请先保存或取消修改再更新。";
+        return;
+      }
+      installing = true;
+      for (const control of $("paths").elements) control.disabled = true;
+      status.textContent = "正在下载并校验 " + available + "，完成后将自动重启…";
+      await updater("Install",available);
+      return;
+    }
+    status.textContent = "正在检查 GitHub 发布版本…";
+    available = await updater("Check");
+    status.textContent = available
+      ? "发现 " + available + "。更新后将重启应用，并在原目录保留旧版备份。"
+      : "已是最新版本。";
+    if (available) {
+      button.textContent = "下载并重启";
+      button.classList.add("primary");
+    }
+  } catch (err) {
+    installing = false;
+    for (const control of $("paths").elements) control.disabled = false;
+    status.textContent = err.message || String(err);
+    available = "";
+    button.textContent = "重新检查";
+    button.classList.remove("primary");
+  } finally { button.disabled = installing; }
+};
 $("settings").onclick = () => {
   for (const key of ["cx","cc"]) $(key).value = localStorage.getItem(key) || "";
+  updater("Version").then(v => $("version").textContent = v).catch(error);
   $("config").showModal();
 };
 $("cancel").onclick = () => $("config").close();

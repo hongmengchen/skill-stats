@@ -11,11 +11,13 @@ import (
 var assets embed.FS
 
 func main() {
+	updater := &Updater{}
 	app := application.New(application.Options{
-		Name:     "Skill Stats",
-		Services: []application.Service{application.NewService(&Tracker{})},
-		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
-		Mac:      application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		Name:       "Skill Stats",
+		Services:   []application.Service{application.NewService(&Tracker{}), application.NewService(updater)},
+		OnShutdown: updater.shutdown,
+		Assets:     application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
+		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Skill Stats", URL: "/", Width: 1150, Height: 780, MinWidth: 850, MinHeight: 580,
