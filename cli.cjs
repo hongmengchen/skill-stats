@@ -17,7 +17,8 @@ const adapter={
  if(o.start>o.end)usage('invalid range')
  if((name==='history'||name==='preview')&&!o.skill)usage('--skill required')
  const p=await call('LoadSettings','','')
- await call('Scan',p.Codex,p.Claude,p.Antigravity||'')
+ const report=await call('Scan',p.Codex,p.Claude,p.Antigravity||'')
+ if(report?.Failed)console.error('读取失败 '+report.Failed+' 项，请检查日志或压缩文件后重新扫描。')
  const f={Project:o.project||'',Agent:agents[id],Start:o.start||'',End:o.end||''}
  if(name==='preview')return call('Preview',f,o.skill)
  if(name==='history')return call('GetHistory',f,o.skill)

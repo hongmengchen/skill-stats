@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -8,7 +9,42 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 )
+
+// Decode directly into the ordinary JSONL parser. Only complete, successful
+// reads enter the cache, so the next scan retries broken or rotating files.
+func parseFile(file, agent string, info fs.FileInfo) (*transcript, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var input io.Reader = f
+	logical := file
+	if agent == codex && strings.HasSuffix(strings.ToLower(file), ".jsonl.zst") {
+		if info.Size() == 0 {
+			return nil, io.ErrUnexpectedEOF
+		}
+		stream, err := zstd.NewReader(f, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(128<<20), zstd.WithDecoderLowmem(true))
+		if err != nil {
+			return nil, err
+		}
+		defer stream.Close()
+		input = stream
+		logical = file[:len(file)-4]
+	}
+	data, err := parse(input, agent, logical)
+	if err != nil {
+		return nil, err
+	}
+	after, err := os.Stat(file)
+	if err != nil || !os.SameFile(info, after) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
+		return nil, io.ErrUnexpectedEOF
+	}
+	return &data, nil
+}
 
 type cachedFile struct {
 	size     int64
@@ -94,7 +130,8 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 					}
 					return nil
 				}
-				if !d.Type().IsRegular() || !strings.EqualFold(filepath.Ext(file), ".jsonl") {
+				compressed := agent == codex && strings.HasSuffix(strings.ToLower(file), ".jsonl.zst")
+				if !d.Type().IsRegular() || (!compressed && !strings.EqualFold(filepath.Ext(file), ".jsonl")) {
 					return nil
 				}
 				if agent == antigravity && !gravityLog(file, root) {
@@ -113,14 +150,7 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 					slots <- struct{}{}
 					workers.Go(func() {
 						defer func() { <-slots }()
-						f, err := os.Open(file)
-						if err != nil {
-							return
-						}
-						defer f.Close()
-						if data, err := parse(f, agent, file); err == nil {
-							entry.data = &data
-						}
+						entry.data, _ = parseFile(file, agent, info)
 					})
 				}
 				next[key] = entry
@@ -134,6 +164,13 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 				delete(next, key)
 				report.Failed++
 				continue
+			}
+			// During rotation prefer the active raw sibling; a broken raw file
+			// must not hide a readable compressed copy. Still count decode failures.
+			if agent == codex && strings.HasSuffix(strings.ToLower(key), ".jsonl.zst") {
+				if raw := next[key[:len(key)-4]]; raw != nil && raw.data != nil {
+					continue
+				}
 			}
 			sessions[agent+"/"+entry.data.session] = true
 			report.Skipped += entry.data.skipped
