@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 )
 
-type Preferences struct{ Codex, Claude, Theme string }
+type Preferences struct{ Codex, Claude, Antigravity, Theme string }
 
 func settingsFile() (string, error) {
 	home, err := os.UserHomeDir()
@@ -22,7 +22,7 @@ func (t *Tracker) LoadSettings(cx, cc string) (Preferences, error) {
 	}
 	data, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
-		p = Preferences{cx, cc, "system"}
+		p = Preferences{Codex: cx, Claude: cc, Theme: "system"}
 		if cx != "" || cc != "" {
 			if err := store(file, p, true); err != nil {
 				if errors.Is(err, os.ErrExist) {

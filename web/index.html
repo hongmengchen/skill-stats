@@ -19,8 +19,9 @@
     <section class="filters" aria-label="筛选">
       <div id="agents" role="group" aria-label="Agent">
         <button data-agent="" aria-pressed="true">全部</button>
-        <button data-agent="Codex" aria-pressed="false">Codex</button>
-        <button data-agent="Claude Code" aria-pressed="false">Claude Code</button>
+        <button data-agent="Codex" aria-pressed="false"><img src="codex.png" alt="">Codex</button>
+        <button data-agent="Claude Code" aria-pressed="false"><img src="claude.png" alt="">Claude Code</button>
+        <button data-agent="Antigravity" aria-pressed="false"><img src="antigravity.png" alt="">Antigravity</button>
       </div>
       <select id="period" aria-label="时间范围">
         <option value="1">今天</option><option value="7">近 7 天</option>
@@ -45,23 +46,37 @@
       </section>
       <section class="panel" id="details" hidden>
         <div class="detail-head">
-          <h2 id="name"></h2>
+          <div class="title-row"><h2 id="name"></h2><button id="preview" aria-haspopup="dialog">预览 SKILL.md</button></div>
           <p id="last"></p>
-          <div class="counts"><span>合计 <b id="count"></b></span><span><i class="codex"></i>Codex <b id="codex"></b></span><span><i class="claude"></i>Claude Code <b id="claude"></b></span></div>
+          <div class="counts"><span>合计 <b id="count"></b></span><span><i class="codex"></i>Codex <b id="codex"></b></span><span><i class="claude"></i>Claude Code <b id="claude"></b></span><span><i class="gravity"></i>Antigravity <b id="gravity"></b></span></div>
+          <div class="plot-title"><small id="span"></small><small id="point"></small></div>
+          <div id="trend" role="group" aria-label="所选技能的使用趋势"></div>
         </div>
-        <div class="heading"><h2>使用记录</h2><small>最新在前</small></div>
+        <div class="heading">
+          <div id="history-mode" role="group" aria-label="使用记录视图">
+            <button aria-pressed="true" id="by-session">按会话</button>
+            <button aria-pressed="false" id="by-time">逐次记录</button>
+          </div>
+          <small id="summary"></small>
+        </div>
         <div class="scroll" id="history"></div>
       </section>
       <section class="panel empty" id="blank">正在读取本地记录…</section>
     </div>
     <footer><span role="status" id="status"></span><span>每轮每个 Skill 计一次</span></footer>
   </main>
+  <dialog id="reader" aria-labelledby="skill-heading">
+    <div class="title-row"><h2 id="skill-heading"></h2><button id="close-preview" autofocus>关闭</button></div>
+    <p id="location"></p>
+    <pre tabindex="0" id="markdown"></pre>
+  </dialog>
   <dialog id="config" aria-label="设置">
     <form id="paths">
       <h2>数据目录</h2>
       <p>填写本机配置根目录。留空时使用环境变量或默认位置。</p>
       <label>Codex<input id="cx" placeholder="~/.codex" spellcheck="false"></label>
       <label>Claude Code<input id="cc" placeholder="~/.claude" spellcheck="false"></label>
+      <label>Antigravity<input id="ag" placeholder="~/.gemini" spellcheck="false"></label>
       <label>外观<select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><div class="actions"><button type="button" id="cancel">取消</button><button class="primary">保存并刷新</button></div>
     </form>
     <section class="updates" aria-label="应用更新">

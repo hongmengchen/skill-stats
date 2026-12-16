@@ -29,7 +29,7 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stats.exe .
-      - run: go build -trimpath -ldflags="-s -w" -o stats-worker.exe worker.go tracker.go parse.go config.go
+      - run: go build -trimpath -ldflags="-s -w" -o stats-worker.exe worker.go tracker.go parse.go config.go metadata.go preview.go
       - name: Package installer and plugin
         run: |
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"

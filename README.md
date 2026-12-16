@@ -4,7 +4,7 @@
 
 <h1 align="center">Skill Stats</h1>
 
-<p align="center">查看 Codex 与 Claude Code 的技能使用排行、最近使用时间和逐次记录。</p>
+<p align="center">查看 Codex、Claude Code 与 Antigravity 的技能排行、使用趋势、会话标题和本机技能文件。</p>
 
 <p align="center">
   <a href="https://github.com/hongmengchen/skill-stats/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/hongmengchen/skill-stats?color=2462b6&amp;label=release"></a>
@@ -31,7 +31,7 @@ node cli.cjs rank --project . --json
 node cli.cjs tui
 ```
 
-支持 rank、history --skill NAME。按 --agent codex 或 claude、--start 和 --end 日期、--project 完整路径筛选。历史默认不导出完整路径和会话标识。
+支持 rank、history --skill NAME、preview --skill NAME。按 --agent codex、claude 或 antigravity、--start 和 --end 日期、--project 完整路径筛选。历史默认不导出完整路径和会话标识。
 
 TUI 用方向键选择、Enter 查看、Esc 返回、q 退出。普通命令不提示输入，`--json` 只向 stdout 输出结果。错误写入 stderr，退出码 0 表示成功、1 表示执行失败、2 表示用法错误、130 表示取消。取消等待不会撤销已提交给共享后台的操作。
 
@@ -41,12 +41,17 @@ TUI 用方向键选择、Enter 查看、Esc 返回、q 退出。普通命令不�
 
 应用启动时读取本地 JSONL 日志。默认展示近 30 个自然日，包含今天。可以切换 Agent、选择日期范围，或输入关键词查找 Skill。日期按本机时区计算，起止日期都包含在内。搜索只筛选排行，顶部数字汇总所选 Agent 和日期范围内的全部记录。
 
+选中技能后，右侧按时间显示各 Agent 的使用量，悬停或用左右键查看各时间段。下方默认按会话显示名称、项目、最近使用时间和次数。切换到「逐次记录」查看每次触发的来源。直接读取 Codex 和 Antigravity 的只读索引以及 Claude Code 日志中的标题，缺失时尝试显示首条用户消息的短摘要。无需安装 Harness Sessions。
+
+点击「预览 SKILL.md」按需查找所选记录对应的项目、Agent、插件缓存或共享技能目录。预览显示目录和当前文件的纯文本，最多 256 KiB。优先使用最近记录中命中的安装路径，同名文件可能有多份，核对目录后再使用。TUI 按 g 筛选 Antigravity，进入历史列表后可查看文件。
+
 点击 **刷新** 重新扫描。应用在内存中复用大小和修改时间都没有变化的文件，重新打开时会全量读取。
 
 | Agent | 默认配置根目录 | 读取的子目录 | 环境变量 |
 | --- | --- | --- | --- |
 | Codex | `~/.codex` | `sessions`、`archived_sessions` | `CODEX_HOME` |
 | Claude Code | `~/.claude` | `projects` | `CLAUDE_CONFIG_DIR` |
+| Antigravity | `~/.gemini` | `antigravity{,-cli,-insiders}/brain` | `GEMINI_CLI_HOME` 下的 `.gemini` |
 
 使用其他位置时，在 **设置** 里填写配置根目录的绝对路径，例如 `D:\Agents\.codex`。留空时先查环境变量，再使用默认目录。只有一个 Agent 时，另一侧缺少目录的提示不影响统计。
 
@@ -62,13 +67,16 @@ TUI 用方向键选择、Enter 查看、Esc 返回、q 退出。普通命令不�
 
 - Codex 使用轮次 ID，识别用户消息中的结构化 Skill 注入，以及常见文件读取命令中的 `skills/<name>/SKILL.md`。支持 PowerShell、常见 Unix 命令和部分嵌套 exec 调用。
 - Claude Code 以真实用户消息划分轮次，识别 Skill 工具调用、归属字段及带命令标记的斜杠命令。工具返回和内部提示不开始新一轮。
+- Antigravity 按 USER_INPUT 分轮，读取本地 transcript_full.jsonl，缺少完整日志时回退至 transcript.jsonl。统计 read_file、view_file 和可识别的 run_command 读取。仅有摘要、无工具调用日志的会话无法统计。
 - 归档或复制的会话优先按相同的轮次、调用和消息标识去重。活跃天数按出现使用记录的本地日期去重。
 
 这些数字反映日志里可识别的使用迹象。未保留的记录、动态拼接的命令、缺少轮次或归属信息的日志可能造成漏计。人工查阅 Skill 文件、读取失败的命令、带相同标记的普通斜杠命令也可能计入。超过 64 MiB 的单行和损坏的 JSON 会跳过，界面显示异常数量。
 
 ## 隐私
 
-应用在本机解析会话，不上传日志，不安装 Agent 钩子。只有手动检查或下载更新时会访问 GitHub。自定义目录保存在 `~/.config/hmck/skill-stats/settings.json`，与插件共享。请先启动新版独立应用导入旧版 WebView 目录，已有新设置优先。插件包包含同一套 web 页面与 Go 统计进程，通过标准输入输出传输 JSON。统计结果保留在进程内存中，界面只展示 Skill 名称、项目目录名、Agent、时间和触发方式。截图使用合成数据。
+应用在本机解析会话，不上传日志，不安装 Agent 钩子。只有手动检查或下载更新时会访问 GitHub。自定义目录保存在 `~/.config/hmck/skill-stats/settings.json`，与插件共享。请先启动新版独立应用导入旧版 WebView 目录，已有新设置优先。插件包包含同一套 web 页面与 Go 统计进程，通过标准输入输出传输 JSON。统计结果保留在进程内存中，历史查询包含会话名或摘要。预览查询还会显示本机路径和技能文件内容，请谨慎分享截图和 CLI 输出。截图使用合成数据。
+
+Agent 图标仅用于识别数据源。Codex 图标来自 OpenAI.Codex Windows 包，另两个来自 [Claude](https://claude.com/icon.png) 和 [Google Antigravity](https://antigravity.google/assets/image/antigravity-logo.png)。标识归各自权利人所有，不适用本项目的 MIT 许可。
 
 ## 本地构建
 
