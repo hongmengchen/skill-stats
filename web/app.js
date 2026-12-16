@@ -182,7 +182,7 @@ async function scan() {
     await load();
     const report = await invoke("Scan",prefs.Codex,prefs.Claude,prefs.Antigravity||"");
     const messages = report.Missing.map(name => name + " 未找到日志目录");
-    if (report.Failed) messages.push(report.Failed + " 个文件或目录读取失败");
+    if (report.Failed) messages.push(report.Failed + " 个文件或目录读取失败（可能包含损坏的压缩日志），刷新可重试");
     if (report.Skipped) messages.push("跳过 " + report.Skipped + " 条异常记录");
     reports = messages.join(" · ");
     $("status").textContent = "已扫描 " + number(report.Sessions) + " 个会话 · 更新于 " + new Date().toTimeString().slice(0,8);
@@ -235,11 +235,17 @@ $("check").onclick = async () => {
       return;
     }
     status.textContent = "正在检查 GitHub 发布版本…";
+    $("releaseInfo").hidden=true;
     available = await updater("Check");
     status.textContent = available
       ? "发现 " + available + "。更新后将重启应用，并在原目录保留旧版备份。"
       : "已是最新版本。";
     if (available) {
+      $("releaseInfo").hidden=false;
+      $("releaseVersion").textContent=$("version").textContent+" → "+available;
+      $("releaseNotes").textContent=(await updater("Notes",available).catch(()=>"")).replace(/^## +/gm,"")||"此版本暂无说明，可联网查看完整发布页。";
+      const tag=available;
+      $("releaseLink").onclick=()=>updater("OpenRelease",tag).catch(error);
       button.textContent = "下载并重启";
       button.classList.add("primary");
     }

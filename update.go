@@ -21,7 +21,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-var appVersion = "v0.5.0"
+var appVersion = "v0.5.1"
 
 const (
 	latestURL  = "https://api.github.com/repos/hongmengchen/skill-stats/releases/latest"
@@ -31,6 +31,7 @@ const (
 
 type release struct {
 	Tag               string `json:"tag_name"`
+	Body              string
 	Draft, Prerelease bool
 	Assets            []struct {
 		Name, Digest string
@@ -88,6 +89,7 @@ func fetch(url string, timeout time.Duration) (io.ReadCloser, error) {
 type Updater struct {
 	busy    sync.Mutex
 	pending update
+	notes   string
 	replace sync.Mutex
 	closing bool
 }
@@ -103,6 +105,7 @@ func (u *Updater) Check() (string, error) {
 	}
 	defer u.busy.Unlock()
 	u.pending = update{}
+	u.notes = ""
 	body, err := fetch(latestURL, 20*time.Second)
 	if err != nil {
 		return "", err
@@ -113,7 +116,26 @@ func (u *Updater) Check() (string, error) {
 		return "", errors.New("无法读取 GitHub 版本信息")
 	}
 	u.pending, err = r.candidate(appVersion)
+	if u.pending.tag != "" {
+		u.notes = strings.TrimSpace(r.Body)
+	}
 	return u.pending.tag, err
+}
+
+func (u *Updater) Notes(tag string) string {
+	u.busy.Lock()
+	defer u.busy.Unlock()
+	if tag != u.pending.tag {
+		return ""
+	}
+	return u.notes
+}
+
+func (u *Updater) OpenRelease(tag string) error {
+	if !stable.MatchString(tag) {
+		return errors.New("无效的版本")
+	}
+	return application.Get().Browser.OpenURL("https://github.com/hongmengchen/skill-stats/releases/tag/" + tag)
 }
 
 func (u *Updater) shutdown() {
