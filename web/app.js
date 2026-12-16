@@ -27,6 +27,8 @@ function node(tag, text, cls) {
   return el;
 }
 
+const agentId = {"Codex":"codex","Claude Code":"claude",Antigravity:"antigravity"};
+let grouped = true;
 let agent = "", selected = "", ranks = [], filter;
 let reports = "", generation = 0, historyID = 0;
 function notice(message) {
@@ -107,41 +109,70 @@ async function showDetail(rank, button) {
   $("count").textContent = number(rank.Count);
   $("codex").textContent = number(rank.Codex);
   $("claude").textContent = number(rank.Claude);
+  $("gravity").textContent = number(rank.Antigravity);
+  $("trend").replaceChildren();
+  $("span").textContent = "读取中…";
+  $("summary").textContent = $("point").textContent = "";
   const list = $("history");
   list.replaceChildren();
   list.scrollTop = 0;
+  $("by-session").disabled=$("by-time").disabled=true;
   try {
     const rows = await invoke("GetHistory",filter,selected);
     if (id !== historyID) return;
-    let offset = 0;
+    drawTrend(rows);
+    const groups=new Map();
+    rows.forEach((row,index)=>{
+      row.index=index;
+      if(!groups.has(row.SessionGroup))groups.set(row.SessionGroup,{...row,uses:0});
+      groups.get(row.SessionGroup).uses++;
+    });
+    let entries,offset;
+    function display(bySession){
+      grouped=bySession;
+      $("by-session").setAttribute("aria-pressed",grouped);
+      $("by-time").setAttribute("aria-pressed",!grouped);
+      $("summary").textContent=(grouped?number(rank.Sessions)+" 个会话":number(rows.length)+" 次")+" · 最新在前";
+      entries=grouped?[...groups.values()]:rows;
+      list.replaceChildren();
+      list.scrollTop=offset=0;
+      more();
+    }
+    $("by-session").disabled=$("by-time").disabled=false;
+    $("by-session").onclick=()=>display(true);
+    $("by-time").onclick=()=>display(false);
     function more() {
       const fragment = document.createDocumentFragment();
-      for (const [i,row] of rows.slice(offset,offset+100).entries()) {
-        const index=offset+i;
+      for (const row of entries.slice(offset,offset+100)) {
         const entry = node("div","","entry");
-        const source = node("span",row.Agent);
-        source.prepend(node("i","",row.Agent === "Codex" ? "codex" : "claude"));
-        const project = node("small",row.Project || "—","label");
-        project.title = row.Project;
+        const icon = node("img","");
+        icon.src=agentId[row.Agent]+".png";
+        icon.alt=row.Agent;
+        icon.title=row.Agent;
+        const title=node(window.desk?.route?"button":"span",row.Title||"未命名会话","label");
+        title.title=title.textContent;
         if(window.desk?.route){
-          project.style.cursor="pointer";project.tabIndex=0;
-          project.title+=" · 查看会话";
-          project.onclick=()=>invoke("ResolveSession",filter,selected,index).then(id=>window.desk.route("session",{id,agent:row.Agent==="Codex"?"codex":"claude"})).catch(error)
-          project.onkeydown=e=>{if(e.key==="Enter")project.click()}
+          title.title+=" · 查看会话";
+          title.onclick=()=>invoke("ResolveSession",filter,selected,row.index)
+            .then(id=>window.desk.route("session",{id,agent:agentId[row.Agent]})).catch(error);
         }
-        entry.append(node("time",stamp(row.At)),source,project,node("small",row.Source));
+        const info=node("small",[row.Project||"无项目", grouped?number(row.uses)+" 次使用":row.Source].join(" · "),"label");
+        info.title=info.textContent;
+        const time=node("time",stamp(row.At).slice(new Date(row.At).getFullYear()===new Date().getFullYear()?5:0,17));
+        time.title=stamp(row.At);
+        entry.append(icon,title,time,info);
         fragment.append(entry);
       }
       offset += 100;
-      if (offset < rows.length) {
+      if (offset < entries.length) {
         const next = node("button","加载更多","next");
         next.onclick = () => { next.remove(); more(); };
         fragment.append(next);
       }
       list.append(fragment);
     }
-    more();
-  } catch (err) { if (id === historyID) error(err); }
+    display(grouped);
+  } catch (err) { if (id === historyID) { $("span").textContent="读取失败"; error(err); } }
 }
 
 async function scan() {
@@ -149,7 +180,7 @@ async function scan() {
   $("status").textContent = "正在扫描本地会话…";
   try {
     await load();
-    const report = await invoke("Scan",prefs.Codex,prefs.Claude);
+    const report = await invoke("Scan",prefs.Codex,prefs.Claude,prefs.Antigravity||"");
     const messages = report.Missing.map(name => name + " 未找到日志目录");
     if (report.Failed) messages.push(report.Failed + " 个文件或目录读取失败");
     if (report.Skipped) messages.push("跳过 " + report.Skipped + " 条异常记录");
@@ -164,9 +195,10 @@ async function scan() {
 }
 
 $("agents").onclick = e => {
-  if (!e.target.matches("button")) return;
-  agent = e.target.dataset.agent;
-  for (const button of $("agents").children) button.setAttribute("aria-pressed",button === e.target);
+  const chosen=e.target.closest("button");
+  if (!chosen) return;
+  agent = chosen.dataset.agent;
+  for (const button of $("agents").children) button.setAttribute("aria-pressed",button === chosen);
   update();
 };
 $("period").onchange = () => {
@@ -192,7 +224,7 @@ $("check").onclick = async () => {
   button.disabled = true;
   try {
     if (available) {
-      if (["cx","cc"].some(key => $(key).value.trim() !== (key==="cx"?prefs.Codex:prefs.Claude))) {
+      if (["cx","cc","ag"].some(key => $(key).value.trim() !== (prefs[{cx:"Codex",cc:"Claude",ag:"Antigravity"}[key]]||""))) {
         status.textContent = "数据目录有未保存的修改，请先保存或取消修改再更新。";
         return;
       }
@@ -224,6 +256,7 @@ $("settings").onclick = async () => {
   try { await load(); } catch(err) { error(err); return; }
   $("cx").value=prefs.Codex;
   $("cc").value=prefs.Claude;
+  $("ag").value=prefs.Antigravity||"";
   $("theme").value=prefs.Theme||"system";
   if (!window.desk) updater("Version").then(v => $("version").textContent = v).catch(error);
   $("config").showModal();
@@ -232,7 +265,7 @@ $("cancel").onclick = () => $("config").close();
 $("paths").onsubmit = async e => {
   e.preventDefault();
   try {
-    await invoke("SaveSettings",{Codex:$("cx").value.trim(),Claude:$("cc").value.trim(),Theme:$("theme").value});
+    await invoke("SaveSettings",{Codex:$("cx").value.trim(),Claude:$("cc").value.trim(),Antigravity:$("ag").value.trim(),Theme:$("theme").value});
   } catch(err) { alert(String(err)); return; }
   $("config").close();
   scan();
@@ -262,3 +295,69 @@ grip.onkeydown=e=>{if(["ArrowLeft","ArrowRight"].includes(e.key))resize(+localSt
 
 $("project").oninput=update;
 window.desk?.on?.("project",ctx=>{$("project").value=ctx.project||"";update()});
+
+// Use calendar dates so daylight-saving changes never shift a bar.
+function drawTrend(rows) {
+  if (!rows.length) { $("span").textContent="暂无记录"; return; }
+  const utc=d=>Date.parse(d+"T00:00:00Z")/86400000;
+  const label=d=>new Date(d*86400000).toISOString().slice(0,10);
+  const start=utc(filter.Start||day(new Date(rows.at(-1).At)));
+  const end=utc(filter.End);
+  const span=end-start+1;
+  const step=Math.max(1,Math.ceil(span/32));
+  const bins=Array.from({length:Math.ceil(span/step)},()=>[0,0,0]);
+  const dates=new Set();
+  for(const row of rows) {
+    const date=day(new Date(row.At));
+    dates.add(date);
+    const bin=bins[Math.floor((utc(date)-start)/step)];
+    if(bin)bin[["Codex","Claude Code","Antigravity"].indexOf(row.Agent)]++;
+  }
+  const sum=b=>b[0]+b[1]+b[2];
+  const peak=Math.max(...bins.map(sum),1);
+  const summary=dates.size+" 天活跃 · 峰值 "+peak+" 次";
+  $("point").textContent=summary;
+  const from=label(start).slice(0,4)===label(end).slice(0,4)?5:0;
+  $("span").textContent=label(start).slice(from)+" – "+label(end).slice(from)+(step>1?" · 每 "+step+" 天":" · 每天");
+  const plot=$("trend");
+  for(const [i,bin] of bins.entries()){
+    const first=start+i*step,last=Math.min(end,first+step-1);
+    const value=label(first)+(last>first?" 至 "+label(last):"")+" · "+sum(bin)+" 次";
+    const bar=node("div","","bin");
+    bar.setAttribute("role","img");
+    bar.title=value+"\nCodex "+bin[0]+" · Claude Code "+bin[1]+" · Antigravity "+bin[2];
+    bar.setAttribute("aria-label",bar.title);
+    bar.tabIndex=i===bins.length-1?0:-1;
+    bar.onkeydown=e=>{
+      if(!["ArrowLeft","ArrowRight"].includes(e.key))return;
+      const next=e.key==="ArrowLeft"?bar.previousElementSibling:bar.nextElementSibling;
+      if(next){bar.tabIndex=-1;next.tabIndex=0;next.focus();}
+    };
+    bar.onfocus=bar.onmouseenter=()=>{$("point").textContent=value};
+    bar.onblur=bar.onmouseleave=()=>{$("point").textContent=summary};
+    for(const [j,amount] of bin.entries()){
+      if(!amount)continue;
+      const slice=node("i","",["codex","claude","gravity"][j]);
+      slice.style.height=amount/peak*100+"%";
+      bar.append(slice);
+    }
+    plot.append(bar);
+  }
+}
+
+let previewID=0;
+$("close-preview").onclick=()=>$("reader").close();
+$("preview").onclick=async()=>{
+  const id=++previewID;
+  $("skill-heading").textContent=selected+" / SKILL.md";
+  $("location").textContent="正在定位本机技能目录…";
+  $("markdown").textContent="";
+  $("reader").showModal();
+  try{
+    const p=await invoke("Preview",filter,selected);
+    if(id!==previewID)return;
+    $("location").textContent=p.Directory?(p.ByName?"按名称匹配 · 请核对目录\n":"")+p.Directory:"未找到可读取的本机 SKILL.md。技能可能已移除，或只记录了命令名称。";
+    $("markdown").textContent=p.Content+(p.Truncated?"\n… 仅显示前 256 KiB":"");
+    $("markdown").scrollTop=0;
+  } catch { $("location").textContent="读取失败，请检查本机文件权限。"; }
+};

@@ -45,13 +45,13 @@ const ccLog = `{"type":"user","sessionId":"x","cwd":"/home/demo","uuid":"u","mes
 func TestScan(t *testing.T) {
 	root := t.TempDir()
 	var tracker Tracker
-	if len(tracker.Scan(root, root).Missing) != 2 {
+	if len(tracker.Scan(root, root, root).Missing) != 3 {
 		t.Fatal("missing roots")
 	}
 	file := writeLog(t, root, "sessions/2026", "active", cxLog)
 	writeLog(t, root, "archived_sessions", "copy", cxLog)
 	writeLog(t, root, "projects/demo", "claude", ccLog+"broken\n")
-	report := tracker.Scan(root, root)
+	report := tracker.Scan(root, root, root)
 	if report.Sessions != 2 || report.Skipped != 1 || report.Failed != 0 {
 		t.Fatal(report)
 	}
@@ -77,12 +77,12 @@ func TestScan(t *testing.T) {
 	if err := os.Remove(file); err != nil {
 		t.Fatal(err)
 	}
-	tracker.Scan(root, root)
+	tracker.Scan(root, root, root)
 	if tracker.GetStats(Filter{}).Total != 5 {
 		t.Fatal("archive should survive")
 	}
 	writeLog(t, root, "archived_sessions", "copy", "")
-	tracker.Scan(root, root)
+	tracker.Scan(root, root, root)
 	if tracker.GetStats(Filter{}).Total != 2 {
 		t.Fatal("stale cache")
 	}
@@ -97,7 +97,7 @@ func TestReadSignals(t *testing.T) {
 		`rg --files /a/skills/ignored/SKILL.md`:                                              "",
 	} {
 		got := ""
-		readSkills(cmd, func(name string) { got += name })
+		readSkills(cmd, func(name, _ string) { got += name })
 		if got != want {
 			t.Errorf("%q gave %q, want %q", cmd, got, want)
 		}
@@ -120,7 +120,7 @@ func TestProjectScope(t *testing.T) {
 	root := t.TempDir()
 	writeLog(t, root, "sessions", "one", cxLog)
 	tr := new(Tracker)
-	tr.Scan(root, root)
+	tr.Scan(root, root, root)
 	f := Filter{Project: `C:\repo\demo`}
 	all := tr.GetStats(f)
 	if all.Total == 0 || all.Total != tr.GetStats(Filter{}).Total {

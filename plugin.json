@@ -1,8 +1,8 @@
 {
   "id": "skill-stats",
   "name": "Skill Stats",
-  "version": "0.4.0",
-  "description": "本地 Skill 使用排行与逐次记录",
+  "version": "0.5.0",
+  "description": "本地技能使用趋势、关联会话和 SKILL.md 预览",
   "engines": {
     "harnessDesk": "^1.0.0"
   },
@@ -10,7 +10,8 @@
   "backend": "backend.cjs",
   "icon": "web/icon.svg",
   "permissions": [
-    "history"
+    "history",
+    "filesystem"
   ],
   "methods": [
     "Scan",
@@ -18,7 +19,8 @@
     "GetHistory",
     "LoadSettings",
     "SaveSettings",
-    "ResolveSession"
+    "ResolveSession",
+    "Preview"
   ],
   "entries": {
     "gui": "web/index.html",

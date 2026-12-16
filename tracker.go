@@ -13,14 +13,15 @@ import (
 type cachedFile struct {
 	size     int64
 	modified time.Time
-	data     transcript
+	data     *transcript
 }
 
 type Tracker struct {
 	scanMu  sync.Mutex
-	cache   map[string]cachedFile
+	cache   map[string]*cachedFile
 	mu      sync.RWMutex
 	records []Usage
+	homes   map[string]string
 }
 
 type ScanReport struct {
@@ -28,7 +29,7 @@ type ScanReport struct {
 	Missing                   []string
 }
 
-func roots(customCodex, customClaude string) map[string][]string {
+func agentHomes(customCodex, customClaude, gemini string) map[string]string {
 	home, _ := os.UserHomeDir()
 	if customCodex == "" {
 		customCodex = os.Getenv("CODEX_HOME")
@@ -42,21 +43,37 @@ func roots(customCodex, customClaude string) map[string][]string {
 			customClaude = filepath.Join(home, ".claude")
 		}
 	}
-	return map[string][]string{
-		codex:  {filepath.Join(customCodex, "sessions"), filepath.Join(customCodex, "archived_sessions")},
-		claude: {filepath.Join(customClaude, "projects")},
+	if gemini == "" {
+		base := os.Getenv("GEMINI_CLI_HOME")
+		if base == "" {
+			base = home
+		}
+		gemini = filepath.Join(base, ".gemini")
 	}
+	return map[string]string{codex: customCodex, claude: customClaude, antigravity: gemini}
 }
 
-func (t *Tracker) Scan(customCodex, customClaude string) ScanReport {
+func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 	t.scanMu.Lock()
 	defer t.scanMu.Unlock()
 	report := ScanReport{Missing: []string{}}
-	next := make(map[string]cachedFile)
+	next := make(map[string]*cachedFile)
 	sessions := map[string]bool{}
 	var records []Usage
-	dirs := roots(customCodex, customClaude)
-	for _, agent := range []string{codex, claude} {
+	homes := agentHomes(customCodex, customClaude, gemini)
+	dirs := map[string][]string{
+		codex:  {filepath.Join(homes[codex], "sessions"), filepath.Join(homes[codex], "archived_sessions")},
+		claude: {filepath.Join(homes[claude], "projects")},
+	}
+	for _, name := range gravityFolders {
+		dirs[antigravity] = append(dirs[antigravity], filepath.Join(homes[antigravity], name, "brain"))
+	}
+	for _, agent := range []string{codex, claude, antigravity} {
+		index := sessionIndex(agent, homes[agent])
+		// Parse independently, then merge in walk order for ties and archived copies.
+		var files []string
+		var workers sync.WaitGroup
+		slots := make(chan struct{}, 3)
 		present := false
 		for _, root := range dirs[agent] {
 			filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
@@ -68,9 +85,19 @@ func (t *Tracker) Scan(customCodex, customClaude string) ScanReport {
 				}
 				if d.IsDir() {
 					present = true
+					if agent == antigravity && file != root {
+						rel, _ := filepath.Rel(root, file)
+						parts := strings.Split(rel, string(filepath.Separator))
+						if len(parts) > 3 || len(parts) == 2 && d.Name() != ".system_generated" || len(parts) == 3 && d.Name() != "logs" {
+							return filepath.SkipDir
+						}
+					}
 					return nil
 				}
 				if !d.Type().IsRegular() || !strings.EqualFold(filepath.Ext(file), ".jsonl") {
+					return nil
+				}
+				if agent == antigravity && !gravityLog(file, root) {
 					return nil
 				}
 				info, err := d.Info()
@@ -79,27 +106,49 @@ func (t *Tracker) Scan(customCodex, customClaude string) ScanReport {
 					return nil
 				}
 				key := agent + "/" + file
-				entry, ok := t.cache[key]
-				if !ok || entry.size != info.Size() || !entry.modified.Equal(info.ModTime()) {
-					f, err := os.Open(file)
-					if err != nil {
-						report.Failed++
-						return nil
-					}
-					data, err := parse(f, agent, file)
-					f.Close()
-					if err != nil {
-						report.Failed++
-						return nil
-					}
-					entry = cachedFile{info.Size(), info.ModTime(), data}
+				files = append(files, key)
+				entry := t.cache[key]
+				if entry == nil || entry.size != info.Size() || !entry.modified.Equal(info.ModTime()) {
+					entry = &cachedFile{size: info.Size(), modified: info.ModTime()}
+					slots <- struct{}{}
+					workers.Go(func() {
+						defer func() { <-slots }()
+						f, err := os.Open(file)
+						if err != nil {
+							return
+						}
+						defer f.Close()
+						if data, err := parse(f, agent, file); err == nil {
+							entry.data = &data
+						}
+					})
 				}
 				next[key] = entry
-				sessions[agent+"/"+entry.data.session] = true
-				report.Skipped += entry.data.skipped
-				records = append(records, entry.data.usages...)
 				return nil
 			})
+		}
+		workers.Wait()
+		for _, key := range files {
+			entry := next[key]
+			if entry.data == nil {
+				delete(next, key)
+				report.Failed++
+				continue
+			}
+			sessions[agent+"/"+entry.data.session] = true
+			report.Skipped += entry.data.skipped
+			meta := index[entry.data.session]
+			for _, r := range entry.data.usages {
+				r.Title = meta.title
+				if r.Title == "" {
+					r.Title = entry.data.title
+				}
+				if meta.cwd != "" && r.directory == "" {
+					r.directory = meta.cwd
+					r.Project = projectName(meta.cwd)
+				}
+				records = append(records, r)
+			}
 		}
 		if !present {
 			report.Missing = append(report.Missing, agent)
@@ -125,6 +174,7 @@ func (t *Tracker) Scan(customCodex, customClaude string) ScanReport {
 	}
 	t.mu.Lock()
 	t.records = unique
+	t.homes = homes
 	t.mu.Unlock()
 	return report
 }
@@ -146,9 +196,9 @@ func (f Filter) matches(r Usage) bool {
 }
 
 type Rank struct {
-	Skill                string
-	Count, Codex, Claude int
-	Last                 time.Time
+	Skill                                       string
+	Count, Codex, Claude, Antigravity, Sessions int
+	Last                                        time.Time
 }
 
 type Stats struct {
@@ -162,6 +212,7 @@ func (t *Tracker) GetStats(filter Filter) Stats {
 	stats := Stats{Ranks: []Rank{}}
 	byName := map[string]*Rank{}
 	days := map[string]bool{}
+	sessions := map[[3]string]bool{}
 	for _, r := range t.records {
 		if !filter.matches(r) {
 			continue
@@ -174,10 +225,18 @@ func (t *Tracker) GetStats(filter Filter) Stats {
 			byName[r.Skill] = rank
 		}
 		rank.Count++
-		if r.Agent == codex {
+		key := [3]string{r.Skill, r.Agent, r.session}
+		if !sessions[key] {
+			sessions[key] = true
+			rank.Sessions++
+		}
+		switch r.Agent {
+		case codex:
 			rank.Codex++
-		} else {
+		case claude:
 			rank.Claude++
+		case antigravity:
+			rank.Antigravity++
 		}
 		rank.Last = r.At
 	}
@@ -198,10 +257,17 @@ func (t *Tracker) GetStats(filter Filter) Stats {
 func (t *Tracker) GetHistory(filter Filter, skill string) []Usage {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
+	// Query-local group ordinals distinguish identical titles without disclosing thread IDs.
+	groups := map[[2]string]int{}
 	result := []Usage{}
 	for i := len(t.records) - 1; i >= 0; i-- {
 		r := t.records[i]
 		if r.Skill == skill && filter.matches(r) {
+			key := [2]string{r.Agent, r.session}
+			if groups[key] == 0 {
+				groups[key] = len(groups) + 1
+			}
+			r.SessionGroup = groups[key]
 			result = append(result, r)
 		}
 	}

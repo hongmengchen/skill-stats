@@ -36,7 +36,11 @@ func dispatch(t *Tracker, r request) (any, error) {
 	case "Scan", "LoadSettings":
 		if arg(0, &a) == nil && arg(1, &b) == nil {
 			if r.Method == "Scan" {
-				return t.Scan(a, b), nil
+				var c string
+				if len(r.Args) > 2 && arg(2, &c) != nil {
+					break
+				}
+				return t.Scan(a, b, c), nil
 			}
 			return t.LoadSettings(a, b)
 		}
@@ -55,6 +59,10 @@ func dispatch(t *Tracker, r request) (any, error) {
 			if index >= 0 && index < len(rows) && validSession.MatchString(rows[index].session) {
 				return rows[index].session, nil
 			}
+		}
+	case "Preview":
+		if arg(0, &f) == nil && arg(1, &a) == nil {
+			return t.Preview(f, a), nil
 		}
 	case "GetHistory":
 		if arg(0, &f) == nil && arg(1, &a) == nil {
