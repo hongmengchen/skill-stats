@@ -15,7 +15,7 @@ for(const [id,skill,marker] of records){
   {type:'PLANNER_RESPONSE',status:'DONE',created_at:at,content:marker}]
  fs.writeFileSync(path.join(folder,'transcript_full.jsonl'),rows.map(x=>JSON.stringify(x)).join('\n')+'\n')
 }
-function powershell(code,extra={}){return execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',code],{encoding:'utf8',timeout:15000,windowsHide:true,env:{...process.env,...extra}}).trim()}
+function powershell(code,extra={}){return execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; '+code],{encoding:'utf8',timeout:15000,windowsHide:true,env:{...process.env,...extra}}).trim()}
 function sessionPid(){return powershell("$p=Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if($p){$p.Id}; exit 0")}
 function windowContains(marker){
  const script=`Add-Type -AssemblyName UIAutomationClient; $p=Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if(!$p){exit 0}; $root=[System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $all=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition); foreach($e in $all){if($e.Current.Name -like '*${marker}*'){Write-Output 'found';break}}; exit 0`
