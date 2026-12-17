@@ -1,4 +1,5 @@
 const {Call} = window.desk ? {} : await import("/wails/runtime.js");
+import {sortRanks} from './ranking.mjs';
 
 const $ = id => document.getElementById(id);
 const invoke = window.desk?.invoke || ((method, ...args) => Call.ByName("main.Tracker." + method, ...args));
@@ -31,6 +32,8 @@ const agentId = {"Codex":"codex","Claude Code":"claude",Antigravity:"antigravity
 let grouped = true;
 let agent = "", selected = "", ranks = [], filter;
 let reports = "", generation = 0, historyID = 0;
+let standaloneSessions = false;
+if (!window.desk) standaloneSessions = await invoke('SessionsAvailable').catch(() => false);
 function notice(message) {
   $("notice").textContent = message;
   $("notice").hidden = !message;
@@ -72,7 +75,8 @@ function renderRanking() {
   const search = $("search").value.trim().toLowerCase();
   const list = $("ranking");
   list.replaceChildren();
-  const visible = ranks.filter(r => r.Skill.toLowerCase().includes(search));
+  const visible = sortRanks(ranks.filter(r => r.Skill.toLowerCase().includes(search)), $("sort").value);
+  const maximum = ranks.reduce((max,r)=>Math.max(max,r.Count),1);
   const active = visible.find(r => r.Skill === selected) || visible[0];
   $("blank").hidden = !!active;
   $("details").hidden = !active;
@@ -88,7 +92,7 @@ function renderRanking() {
     button.setAttribute("aria-pressed", rank === active);
     const meter = node("span", "", "meter");
     const bar = node("i", "");
-    bar.style.width = (rank.Count / ranks[0].Count * 100) + "%";
+    bar.style.width = (rank.Count / maximum * 100) + "%";
     meter.append(bar);
     button.append(node("small",i+1), node("span",rank.Skill,"label"), meter, node("b",number(rank.Count)));
     button.onclick = () => showDetail(rank, button);
@@ -149,12 +153,14 @@ async function showDetail(rank, button) {
         icon.src=agentId[row.Agent]+".png";
         icon.alt=row.Agent;
         icon.title=row.Agent;
-        const title=node(window.desk?.route?"button":"span",row.Title||"未命名会话","label");
+        const canOpen = !!window.desk?.route || standaloneSessions;
+        const title=node(canOpen?"button":"span",row.Title||"未命名会话","label");
         title.title=title.textContent;
-        if(window.desk?.route){
+        if(canOpen){
           title.title+=" · 查看会话";
-          title.onclick=()=>invoke("ResolveSession",filter,selected,row.index)
-            .then(id=>window.desk.route("session",{id,agent:agentId[row.Agent]})).catch(error);
+          title.onclick=()=> (window.desk?.route
+            ? invoke("ResolveSession",filter,selected,row.index).then(id=>window.desk.route("session",{id,agent:agentId[row.Agent]}))
+            : invoke("OpenSession",filter,selected,row.index)).catch(err=>notice("无法打开会话。请确认已安装并启用最新的 Harness Sessions。"+String(err)));
         }
         const info=node("small",[row.Project||"无项目", grouped?number(row.uses)+" 次使用":row.Source].join(" · "),"label");
         info.title=info.textContent;
@@ -179,6 +185,7 @@ async function scan() {
   $("refresh").disabled = $("settings").disabled = true;
   $("status").textContent = "正在扫描本地会话…";
   try {
+    if (!window.desk) standaloneSessions = await invoke('SessionsAvailable').catch(() => false);
     await load();
     const report = await invoke("Scan",prefs.Codex,prefs.Claude,prefs.Antigravity||"");
     const messages = report.Missing.map(name => name + " 未找到日志目录");
@@ -211,6 +218,7 @@ $("period").onchange = () => {
 };
 $("start").onchange = $("end").onchange = update;
 $("search").oninput = renderRanking;
+$("sort").onchange = () => { renderRanking(); $("ranking").scrollTop=0; };
 $("refresh").onclick = scan;
 const updater = (method, ...args) => Call.ByName("main.Updater." + method, ...args);
 let available = "";

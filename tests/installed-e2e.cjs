@@ -1,0 +1,54 @@
+// Run only on an isolated GitHub-hosted Windows runner after both installers are installed.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
+const {spawn,execFileSync}=require('node:child_process')
+const {setTimeout:delay}=require('node:timers/promises')
+const {chromium}=require('playwright-core')
+if(process.platform!=='win32'||process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted')throw Error('Isolated hosted Windows runner required')
+const home=path.join(process.env.RUNNER_TEMP,'cross-app-home'),root=path.join(home,'.gemini','antigravity','brain')
+const stats=path.join(process.env.LOCALAPPDATA,'Programs','Skill Stats','skill-stats.exe')
+const sessions=path.join(process.env.LOCALAPPDATA,'Programs','harness-sessions','Harness Sessions.exe')
+const records=[['11111111-1111-4111-8111-111111111111','alpha','First synthetic transcript'],['22222222-2222-4222-8222-222222222222','beta','Second synthetic transcript']]
+for(const [id,skill,marker] of records){
+ const folder=path.join(root,id,'.system_generated','logs');fs.mkdirSync(folder,{recursive:true})
+ const at=new Date().toISOString()
+ const rows=[{type:'USER_INPUT',step_index:1,created_at:at,content:`<USER_REQUEST>${skill} synthetic session</USER_REQUEST>`},
+  {type:'PLANNER_RESPONSE',status:'DONE',created_at:at,tool_calls:[{name:'read_file',args:{Path:`/test/skills/${skill}/SKILL.md`}}]},
+  {type:'PLANNER_RESPONSE',status:'DONE',created_at:at,content:marker}]
+ fs.writeFileSync(path.join(folder,'transcript_full.jsonl'),rows.map(x=>JSON.stringify(x)).join('\n')+'\n')
+}
+function powershell(code){return execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',code],{encoding:'utf8',timeout:15000,windowsHide:true}).trim()}
+function sessionPid(){return powershell("$p=Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if($p){$p.Id}")}
+function windowContains(marker){
+ const script=`Add-Type -AssemblyName UIAutomationClient; $p=Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if(!$p){exit}; $root=[System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $all=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition); foreach($e in $all){if($e.Current.Name -like '*${marker}*'){Write-Output 'found';break}}`
+ return powershell(script)==='found'
+}
+async function waitFor(fn,label){for(let i=0;i<90;i++){try{if(await fn())return}catch{} await delay(1000)}throw Error('Timed out: '+label)}
+async function main(){
+ assert(fs.existsSync(stats)&&fs.existsSync(sessions),'both installers must be installed')
+ assert.equal(sessionPid(),'','test requires no existing session process')
+ const env={...process.env,USERPROFILE:home,HOME:home,GEMINI_CLI_HOME:home,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=19222 --remote-allow-origins=*'}
+ const child=spawn(stats,[],{env,windowsHide:true,stdio:'ignore'})
+ let browser
+ try {
+  await waitFor(async()=>{try{browser=await chromium.connectOverCDP('http://127.0.0.1:19222');return true}catch{return false}},'Skill Stats WebView')
+  let page
+  await waitFor(()=>{page=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes('wails')||p.url().includes('localhost'));return !!page},'Skill Stats page')
+  await page.locator('#period').selectOption('0')
+  await page.locator('#ranking .row').filter({hasText:'alpha'}).waitFor({timeout:60000})
+  await page.locator('#ranking .row').filter({hasText:'alpha'}).click()
+  await page.locator('#history .entry button').filter({hasText:'alpha synthetic session'}).click({timeout:30000})
+  await waitFor(()=>sessionPid(),'cold-start session window')
+  const pid=sessionPid()
+  await waitFor(()=>windowContains(records[0][2]),'cold-start session content')
+  await page.locator('#ranking .row').filter({hasText:'beta'}).click()
+  await page.locator('#history .entry button').filter({hasText:'beta synthetic session'}).click({timeout:30000})
+  await waitFor(()=>windowContains(records[1][2]),'running-instance session content')
+  assert.equal(sessionPid(),pid,'existing session instance should be reused')
+  console.log('PASS installed applications: cold start, running-instance reuse and both session contents')
+ } finally {
+  if(browser)await browser.close().catch(()=>{})
+  if(child.pid)try{execFileSync('taskkill',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore',windowsHide:true})}catch{}
+  try{powershell("Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Stop-Process -Force")}catch{}
+ }
+}
+main().catch(e=>{console.error(e);process.exitCode=1})

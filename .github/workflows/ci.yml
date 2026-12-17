@@ -28,6 +28,7 @@ jobs:
       - run: go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico assets/icon.ico -o icon_windows_amd64.syso
       - run: go vet ./...
       - run: go test ./...
+      - run: node --test tests/ranking.test.mjs
       - run: go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stats.exe .
       - run: go build -trimpath -ldflags="-s -w" -o stats-worker.exe worker.go tracker.go parse.go config.go metadata.go preview.go
       - name: Package installer and plugin
@@ -51,6 +52,50 @@ jobs:
           if ($LASTEXITCODE -or $v.version -ne $m.version -or $v.id -ne $m.id) {throw 'CLI version mismatch'}
           node "$env:RUNNER_TEMP/portable/cli.cjs" --help
           if ($LASTEXITCODE) {throw 'CLI help failed'}
+      - name: Verify the two installed applications together
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = Join-Path $env:RUNNER_TEMP 'sessions-source'
+          $packages = Join-Path $env:RUNNER_TEMP 'sessions-package'
+          New-Item -ItemType Directory -Force $packages | Out-Null
+          gh release download v1.8.4 -R hongmengchen/harness-sessions --pattern 'Harness-Sessions-Setup-1.8.4.exe' -D $packages 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $digest = gh api repos/hongmengchen/harness-sessions/releases/tags/v1.8.4 --jq '.assets[] | select(.name == "Harness-Sessions-Setup-1.8.4.exe") | .digest'
+            if ("sha256:$((Get-FileHash "$packages/Harness-Sessions-Setup-1.8.4.exe").Hash)" -ne $digest) { throw 'Session installer digest mismatch' }
+          } else {
+            git clone --quiet https://github.com/hongmengchen/harness-sessions.git $source
+            if ($LASTEXITCODE) { throw 'Cannot clone Sessions' }
+            git -C $source fetch --quiet origin release/session-jump-1.8.4
+            git -C $source checkout --quiet 30afb179bb4a84d8071e7627f8cbcd3ced5c3fa2
+            if ($LASTEXITCODE) { throw 'Cannot checkout reviewed Sessions commit' }
+            Push-Location $source
+            try {
+              npm ci --no-audit --no-fund
+              if ($LASTEXITCODE) { throw 'Sessions dependencies failed' }
+              npm run dist
+              if ($LASTEXITCODE) { throw 'Sessions build failed' }
+              Copy-Item 'release/Harness-Sessions-Setup-1.8.4.exe' $packages
+            } finally { Pop-Location }
+          }
+          foreach ($installer in @("$packages/Harness-Sessions-Setup-1.8.4.exe",(Get-Item 'release/Skill-Stats-Setup-*.exe').FullName)) {
+            $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
+            if ($process.ExitCode) { throw 'Installer failed' }
+          }
+          Get-Process -Name 'Harness Sessions','skill-stats' -ErrorAction SilentlyContinue | Stop-Process -Force
+          npm install --prefix "$env:RUNNER_TEMP/cross-probe" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+          if ($LASTEXITCODE) { throw 'Playwright installation failed' }
+          $env:NODE_PATH = "$env:RUNNER_TEMP/cross-probe/node_modules"
+          node tests/installed-e2e.cjs
+          if ($LASTEXITCODE) { throw 'Standalone cross-app test failed' }
+          foreach ($uninstaller in @("$env:LOCALAPPDATA/Programs/Skill Stats/Uninstall.exe", "$env:LOCALAPPDATA/Programs/harness-sessions/Uninstall Harness Sessions.exe")) {
+            if (!(Test-Path $uninstaller)) { throw 'Missing uninstaller' }
+            $process = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
+            if ($process.ExitCode -or (Test-Path $uninstaller)) { throw 'Uninstall failed' }
+          }
       - name: Current-user installation smoke test
         run: |
           $setup = (Get-Item release/*-Setup-*.exe).FullName
