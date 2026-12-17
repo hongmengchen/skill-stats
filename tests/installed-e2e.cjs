@@ -45,16 +45,7 @@ async function main(){
   await waitFor(()=>clickButton(child.pid,'beta','synthetic'),'Skill Stats beta ranking')
   await waitFor(()=>clickButton(child.pid,'beta synthetic session'),'Skill Stats beta session')
   console.log('Requested running-instance session')
-  try {
-   await waitFor(()=>windowContains(records[1][2]),'running-instance session content',()=>`Skill Stats: ${describeWindow(child.pid)}\nSessions: ${describeWindow(sessionPid())}`)
-  } catch(error) {
-   spawn(sessions,['--open-session','antigravity',records[1][0]],{env,stdio:'ignore'}).unref()
-   try { await waitFor(()=>windowContains(records[1][2]),'direct running-instance diagnostic'); console.log('Direct second-instance request succeeded') }
-   catch { console.log('Direct second-instance request also failed') }
-   const trace=path.join(process.env.RUNNER_TEMP,'session-e2e-trace.log')
-   if(fs.existsSync(trace))console.log('Session diagnostic trace:',fs.readFileSync(trace,'utf8'))
-   throw error
-  }
+  await waitFor(()=>windowContains(records[1][2]),'running-instance session content',()=>`Skill Stats: ${describeWindow(child.pid)}\nSessions: ${describeWindow(sessionPid())}`)
   assert.equal(sessionPid(),pid,'existing session instance should be reused')
   console.log('PASS installed applications: cold start, running-instance reuse and both session contents')
  } finally {
