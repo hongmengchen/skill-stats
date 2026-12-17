@@ -2,7 +2,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
 const {spawn,execFileSync}=require('node:child_process')
 const {setTimeout:delay}=require('node:timers/promises')
-const {chromium}=require('playwright-core')
 if(process.platform!=='win32'||process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted')throw Error('Isolated hosted Windows runner required')
 const home=path.join(process.env.RUNNER_TEMP,'cross-app-home'),root=path.join(home,'.gemini','antigravity','brain')
 const stats=path.join(process.env.LOCALAPPDATA,'Programs','Skill Stats','skill-stats.exe')
@@ -16,40 +15,36 @@ for(const [id,skill,marker] of records){
   {type:'PLANNER_RESPONSE',status:'DONE',created_at:at,content:marker}]
  fs.writeFileSync(path.join(folder,'transcript_full.jsonl'),rows.map(x=>JSON.stringify(x)).join('\n')+'\n')
 }
-function powershell(code){return execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',code],{encoding:'utf8',timeout:15000,windowsHide:true}).trim()}
+function powershell(code,extra={}){return execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',code],{encoding:'utf8',timeout:15000,windowsHide:true,env:{...process.env,...extra}}).trim()}
 function sessionPid(){return powershell("$p=Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if($p){$p.Id}; exit 0")}
 function windowContains(marker){
  const script=`Add-Type -AssemblyName UIAutomationClient; $p=Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if(!$p){exit 0}; $root=[System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $all=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition); foreach($e in $all){if($e.Current.Name -like '*${marker}*'){Write-Output 'found';break}}; exit 0`
  return powershell(script)==='found'
 }
 async function waitFor(fn,label){for(let i=0;i<90;i++){try{if(await fn())return}catch{} await delay(1000)}throw Error('Timed out: '+label)}
+function clickButton(pid, text, exclude=''){
+ const script=`Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; $p=Get-Process -Id ([int]$env:TEST_PID) -ErrorAction SilentlyContinue; if(!$p -or !$p.MainWindowHandle){exit 0}; $root=[System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $condition=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button); $items=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$condition); foreach($e in $items){$name=$e.Current.Name; if($name -like ('*'+$env:TEST_TEXT+'*') -and (!$env:TEST_EXCLUDE -or $name -notlike ('*'+$env:TEST_EXCLUDE+'*'))){try {$e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Write-Output 'clicked'; break} catch {}}}; exit 0`
+ return powershell(script,{TEST_PID:String(pid),TEST_TEXT:text,TEST_EXCLUDE:exclude})==='clicked'
+}
 async function main(){
  assert(fs.existsSync(stats)&&fs.existsSync(sessions),'both installers must be installed')
  assert.equal(sessionPid(),'','test requires no existing session process')
- const env={...process.env,USERPROFILE:home,HOME:home,GEMINI_CLI_HOME:home,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=19222 --remote-allow-origins=*'}
- const child=spawn(stats,[],{env,windowsHide:true,stdio:'ignore'})
- let browser
+ const env={...process.env,USERPROFILE:home,HOME:home,GEMINI_CLI_HOME:home}
+ const child=spawn(stats,[],{env,stdio:'ignore'})
  try {
-  await waitFor(async()=>{try{browser=await chromium.connectOverCDP('http://127.0.0.1:19222',{timeout:1500});return true}catch{return false}},'Skill Stats WebView')
-  console.log('Connected to installed Skill Stats WebView')
-  let page
-  await waitFor(()=>{page=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes('wails')||p.url().includes('localhost'));return !!page},'Skill Stats page')
-  await page.locator('#period').selectOption('0')
-  await page.locator('#ranking .row').filter({hasText:'alpha'}).waitFor({timeout:60000})
-  await page.locator('#ranking .row').filter({hasText:'alpha'}).click()
-  await page.locator('#history .entry button').filter({hasText:'alpha synthetic session'}).click({timeout:30000})
+  await waitFor(()=>clickButton(child.pid,'alpha','synthetic'),'Skill Stats alpha ranking')
+  await waitFor(()=>clickButton(child.pid,'alpha synthetic session'),'Skill Stats alpha session')
   console.log('Requested cold-start session')
   await waitFor(()=>sessionPid(),'cold-start session window')
   const pid=sessionPid()
   await waitFor(()=>windowContains(records[0][2]),'cold-start session content')
   console.log('Cold-start session content verified')
-  await page.locator('#ranking .row').filter({hasText:'beta'}).click()
-  await page.locator('#history .entry button').filter({hasText:'beta synthetic session'}).click({timeout:30000})
+  await waitFor(()=>clickButton(child.pid,'beta','synthetic'),'Skill Stats beta ranking')
+  await waitFor(()=>clickButton(child.pid,'beta synthetic session'),'Skill Stats beta session')
   await waitFor(()=>windowContains(records[1][2]),'running-instance session content')
   assert.equal(sessionPid(),pid,'existing session instance should be reused')
   console.log('PASS installed applications: cold start, running-instance reuse and both session contents')
  } finally {
-  if(browser)await browser.close().catch(()=>{})
   if(child.pid)try{execFileSync('taskkill',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore',windowsHide:true})}catch{}
   try{powershell("Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Stop-Process -Force")}catch{}
  }

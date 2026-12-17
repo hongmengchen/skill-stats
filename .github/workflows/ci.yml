@@ -86,9 +86,6 @@ jobs:
             if ($process.ExitCode) { throw 'Installer failed' }
           }
           Get-Process -Name 'Harness Sessions','skill-stats' -ErrorAction SilentlyContinue | Stop-Process -Force
-          npm install --prefix "$env:RUNNER_TEMP/cross-probe" --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
-          if ($LASTEXITCODE) { throw 'Playwright installation failed' }
-          $env:NODE_PATH = "$env:RUNNER_TEMP/cross-probe/node_modules"
           node tests/installed-e2e.cjs
           if ($LASTEXITCODE) { throw 'Standalone cross-app test failed' }
           foreach ($uninstaller in @("$env:LOCALAPPDATA/Programs/Skill Stats/Uninstall.exe", "$env:LOCALAPPDATA/Programs/harness-sessions/Uninstall Harness Sessions.exe")) {
