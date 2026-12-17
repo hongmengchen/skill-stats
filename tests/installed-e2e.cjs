@@ -30,7 +30,9 @@ function clickButton(pid, text, exclude=''){
 async function main(){
  assert(fs.existsSync(stats)&&fs.existsSync(sessions),'both installers must be installed')
  assert.equal(sessionPid(),'','test requires no existing session process')
- const env={...process.env,USERPROFILE:home,HOME:home,GEMINI_CLI_HOME:home}
+ // The runner is already disposable; keep its real Windows profile so Electron
+ // can resolve known folders, and redirect only the synthetic Agent data.
+ const env={...process.env,HOME:home,GEMINI_CLI_HOME:home}
  const child=spawn(stats,[],{env,stdio:'ignore'})
  try {
   await waitFor(()=>clickButton(child.pid,'alpha','synthetic'),'Skill Stats alpha ranking',()=>describeWindow(child.pid))
