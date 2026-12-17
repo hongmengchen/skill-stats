@@ -72,6 +72,12 @@ jobs:
             git -C $source fetch --quiet origin release/session-jump-1.8.4
             git -C $source checkout --quiet 30afb179bb4a84d8071e7627f8cbcd3ced5c3fa2
             if ($LASTEXITCODE) { throw 'Cannot checkout reviewed Sessions commit' }
+            # Diagnostic instrumentation is applied only to this disposable test build.
+            $main = Join-Path $source 'runtime/main.cjs'
+            $content = Get-Content -Raw $main
+            $content = $content.Replace("app.on('second-instance',(_event,argv)=>{", "app.on('second-instance',(_event,argv)=>{ require('fs').appendFileSync(process.env.RUNNER_TEMP+'/session-e2e-trace.log',JSON.stringify({event:'second-instance',argv})+'\n');")
+            $content = $content.Replace("tool.view.webContents.send('tool:external-session',target)", "require('fs').appendFileSync(process.env.RUNNER_TEMP+'/session-e2e-trace.log',JSON.stringify({event:'send',target})+'\n'); tool.view.webContents.send('tool:external-session',target)")
+            Set-Content -LiteralPath $main -Value $content -NoNewline -Encoding utf8
             Push-Location $source
             try {
               npm ci --no-audit --no-fund

@@ -51,6 +51,8 @@ async function main(){
    spawn(sessions,['--open-session','antigravity',records[1][0]],{env,stdio:'ignore'}).unref()
    try { await waitFor(()=>windowContains(records[1][2]),'direct running-instance diagnostic'); console.log('Direct second-instance request succeeded') }
    catch { console.log('Direct second-instance request also failed') }
+   const trace=path.join(process.env.RUNNER_TEMP,'session-e2e-trace.log')
+   if(fs.existsSync(trace))console.log('Session diagnostic trace:',fs.readFileSync(trace,'utf8'))
    throw error
   }
   assert.equal(sessionPid(),pid,'existing session instance should be reused')
