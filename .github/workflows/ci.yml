@@ -70,7 +70,7 @@ jobs:
             git clone --quiet https://github.com/hongmengchen/harness-sessions.git $source
             if ($LASTEXITCODE) { throw 'Cannot clone Sessions' }
             git -C $source fetch --quiet origin release/session-jump-1.8.4
-            git -C $source checkout --quiet b134e9746cf07867a5b7e1b8641e38b461eb4112
+            git -C $source checkout --quiet 5072ffbc2f42204d27fb68a23462cb0a4f088180
             if ($LASTEXITCODE) { throw 'Cannot checkout reviewed Sessions commit' }
             Push-Location $source
             try {
