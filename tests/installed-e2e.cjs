@@ -17,9 +17,9 @@ for(const [id,skill,marker] of records){
  fs.writeFileSync(path.join(folder,'transcript_full.jsonl'),rows.map(x=>JSON.stringify(x)).join('\n')+'\n')
 }
 function powershell(code){return execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',code],{encoding:'utf8',timeout:15000,windowsHide:true}).trim()}
-function sessionPid(){return powershell("$p=Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if($p){$p.Id}")}
+function sessionPid(){return powershell("$p=Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if($p){$p.Id}; exit 0")}
 function windowContains(marker){
- const script=`Add-Type -AssemblyName UIAutomationClient; $p=Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if(!$p){exit}; $root=[System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $all=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition); foreach($e in $all){if($e.Current.Name -like '*${marker}*'){Write-Output 'found';break}}`
+ const script=`Add-Type -AssemblyName UIAutomationClient; $p=Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if(!$p){exit 0}; $root=[System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $all=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition); foreach($e in $all){if($e.Current.Name -like '*${marker}*'){Write-Output 'found';break}}; exit 0`
  return powershell(script)==='found'
 }
 async function waitFor(fn,label){for(let i=0;i<90;i++){try{if(await fn())return}catch{} await delay(1000)}throw Error('Timed out: '+label)}
