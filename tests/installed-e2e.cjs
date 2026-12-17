@@ -30,16 +30,19 @@ async function main(){
  const child=spawn(stats,[],{env,windowsHide:true,stdio:'ignore'})
  let browser
  try {
-  await waitFor(async()=>{try{browser=await chromium.connectOverCDP('http://127.0.0.1:19222');return true}catch{return false}},'Skill Stats WebView')
+  await waitFor(async()=>{try{browser=await chromium.connectOverCDP('http://127.0.0.1:19222',{timeout:1500});return true}catch{return false}},'Skill Stats WebView')
+  console.log('Connected to installed Skill Stats WebView')
   let page
   await waitFor(()=>{page=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes('wails')||p.url().includes('localhost'));return !!page},'Skill Stats page')
   await page.locator('#period').selectOption('0')
   await page.locator('#ranking .row').filter({hasText:'alpha'}).waitFor({timeout:60000})
   await page.locator('#ranking .row').filter({hasText:'alpha'}).click()
   await page.locator('#history .entry button').filter({hasText:'alpha synthetic session'}).click({timeout:30000})
+  console.log('Requested cold-start session')
   await waitFor(()=>sessionPid(),'cold-start session window')
   const pid=sessionPid()
   await waitFor(()=>windowContains(records[0][2]),'cold-start session content')
+  console.log('Cold-start session content verified')
   await page.locator('#ranking .row').filter({hasText:'beta'}).click()
   await page.locator('#history .entry button').filter({hasText:'beta synthetic session'}).click({timeout:30000})
   await waitFor(()=>windowContains(records[1][2]),'running-instance session content')
