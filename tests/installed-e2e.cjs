@@ -38,11 +38,11 @@ async function main(){
   console.log('Requested cold-start session')
   await waitFor(()=>sessionPid(),'cold-start session window')
   const pid=sessionPid()
-  await waitFor(()=>windowContains(records[0][2]),'cold-start session content')
+  await waitFor(()=>windowContains(records[0][2]),'cold-start session content',()=>describeWindow(sessionPid()))
   console.log('Cold-start session content verified')
   await waitFor(()=>clickButton(child.pid,'beta','synthetic'),'Skill Stats beta ranking')
   await waitFor(()=>clickButton(child.pid,'beta synthetic session'),'Skill Stats beta session')
-  await waitFor(()=>windowContains(records[1][2]),'running-instance session content')
+  await waitFor(()=>windowContains(records[1][2]),'running-instance session content',()=>describeWindow(sessionPid()))
   assert.equal(sessionPid(),pid,'existing session instance should be reused')
   console.log('PASS installed applications: cold start, running-instance reuse and both session contents')
  } finally {
