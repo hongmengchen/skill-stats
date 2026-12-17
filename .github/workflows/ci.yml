@@ -62,15 +62,15 @@ jobs:
           $source = Join-Path $env:RUNNER_TEMP 'sessions-source'
           $packages = Join-Path $env:RUNNER_TEMP 'sessions-package'
           New-Item -ItemType Directory -Force $packages | Out-Null
-          gh release download v1.8.4 -R hongmengchen/harness-sessions --pattern 'Harness-Sessions-Setup-1.8.4.exe' -D $packages 2>$null
+          gh release download v1.9.0 -R hongmengchen/harness-sessions --pattern 'Harness-Sessions-Setup-1.9.0.exe' -D $packages 2>$null
           if ($LASTEXITCODE -eq 0) {
-            $digest = gh api repos/hongmengchen/harness-sessions/releases/tags/v1.8.4 --jq '.assets[] | select(.name == "Harness-Sessions-Setup-1.8.4.exe") | .digest'
-            if ("sha256:$((Get-FileHash "$packages/Harness-Sessions-Setup-1.8.4.exe").Hash)" -ne $digest) { throw 'Session installer digest mismatch' }
+            $digest = gh api repos/hongmengchen/harness-sessions/releases/tags/v1.9.0 --jq '.assets[] | select(.name == "Harness-Sessions-Setup-1.9.0.exe") | .digest'
+            if ("sha256:$((Get-FileHash "$packages/Harness-Sessions-Setup-1.9.0.exe").Hash)" -ne $digest) { throw 'Session installer digest mismatch' }
           } else {
             git clone --quiet https://github.com/hongmengchen/harness-sessions.git $source
             if ($LASTEXITCODE) { throw 'Cannot clone Sessions' }
             git -C $source fetch --quiet origin release/session-jump-1.8.4
-            git -C $source checkout --quiet 5072ffbc2f42204d27fb68a23462cb0a4f088180
+            git -C $source checkout --quiet 015b6641f1e1b0832486bcd4527aefc1e59f33fb
             if ($LASTEXITCODE) { throw 'Cannot checkout reviewed Sessions commit' }
             Push-Location $source
             try {
@@ -78,10 +78,14 @@ jobs:
               if ($LASTEXITCODE) { throw 'Sessions dependencies failed' }
               npm run dist
               if ($LASTEXITCODE) { throw 'Sessions build failed' }
-              Copy-Item 'release/Harness-Sessions-Setup-1.8.4.exe' $packages
+              Copy-Item 'release/Harness-Sessions-Setup-1.9.0.exe' $packages
             } finally { Pop-Location }
           }
-          foreach ($installer in @("$packages/Harness-Sessions-Setup-1.8.4.exe",(Get-Item 'release/Skill-Stats-Setup-*.exe').FullName)) {
+          gh release download v0.5.3 -R hongmengchen/skill-stats --pattern 'Skill-Stats-Setup-0.5.3.exe' -D $packages
+          if ($LASTEXITCODE) { throw 'Cannot download released Skill Stats installer' }
+          $digest = gh api repos/hongmengchen/skill-stats/releases/tags/v0.5.3 --jq '.assets[] | select(.name == "Skill-Stats-Setup-0.5.3.exe") | .digest'
+          if ("sha256:$((Get-FileHash "$packages/Skill-Stats-Setup-0.5.3.exe").Hash)" -ne $digest) { throw 'Skill Stats installer digest mismatch' }
+          foreach ($installer in @("$packages/Harness-Sessions-Setup-1.9.0.exe","$packages/Skill-Stats-Setup-0.5.3.exe")) {
             $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
             if ($process.ExitCode) { throw 'Installer failed' }
           }
