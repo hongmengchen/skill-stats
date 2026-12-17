@@ -5,6 +5,7 @@ go 1.26.1
 require (
 	github.com/klauspost/compress v1.20.4
 	github.com/wailsapp/wails/v3 v3.1.0
+	github.com/yuin/goldmark v1.8.8
 	modernc.org/sqlite v1.44.3
 )
 

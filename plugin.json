@@ -1,7 +1,7 @@
 {
   "id": "skill-stats",
   "name": "Skill Stats",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "description": "本地技能使用趋势、关联会话和 SKILL.md 预览",
   "engines": {
     "harnessDesk": "^1.0.0"
@@ -11,7 +11,8 @@
   "icon": "web/icon.svg",
   "permissions": [
     "history",
-    "filesystem"
+    "filesystem",
+    "copy"
   ],
   "methods": [
     "Scan",
@@ -20,7 +21,8 @@
     "LoadSettings",
     "SaveSettings",
     "ResolveSession",
-    "Preview"
+    "Preview",
+    "CopyText"
   ],
   "entries": {
     "gui": "web/index.html",

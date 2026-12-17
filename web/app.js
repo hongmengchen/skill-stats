@@ -359,19 +359,114 @@ function drawTrend(rows) {
   }
 }
 
-let previewID=0;
+let previewID=0, previewSource="", previewTruncated=false, copyTimer;
+const copyIcon='<svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></svg>';
+function readerMode(mode,focus=false){
+  const preview=mode==="preview";
+  for(const [id,active] of [["reader-preview",preview],["reader-source",!preview]]){
+    $(id).setAttribute("aria-selected",active);
+    $(id).tabIndex=active?0:-1;
+    if(active&&focus)$(id).focus();
+  }
+  $("rendered").hidden=!preview;
+  $("markdown").hidden=preview;
+}
+$("reader-modes").onclick=e=>{
+  const tab=e.target.closest('[role="tab"]');
+  if(tab)readerMode(tab.id==="reader-preview"?"preview":"source");
+};
+$("reader-modes").onkeydown=e=>{
+  if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+  const current=$("reader-preview").getAttribute("aria-selected")==="true";
+  e.preventDefault();readerMode(e.key==="Home"?"preview":e.key==="End"?"source":current?"source":"preview",true);
+};
+async function copyText(text,partial=false){
+  const id=previewID;
+  try{
+    await invoke("CopyText",text);
+    if(id!==previewID)return;
+    $("reader-message").textContent=partial?"已复制已加载的部分":"已复制";
+  }catch{
+    if(id!==previewID)return;
+    $("reader-message").textContent="复制失败，请手动选择文本";
+  }
+  clearTimeout(copyTimer);
+  copyTimer=setTimeout(()=>{$("reader-message").textContent=""},3000);
+}
+$("copy-markdown").onclick=()=>copyText(previewSource,previewTruncated);
+// Keep the preview inert: only validated, embedded skill-local images are used.
+function renderMarkdown(p){
+  const panel=$("rendered");
+  panel.replaceChildren();
+  if(p.Metadata){
+    const details=document.createElement("details"), summary=node("summary","文件元数据"), metadata=node("pre",p.Metadata);
+    details.className="md-metadata";details.append(summary,metadata);panel.append(details);
+  }
+  const template=document.createElement("template");
+  template.innerHTML=p.Rendered||"";
+  const allowed=new Set(["P","BR","HR","H1","H2","H3","H4","H5","H6","BLOCKQUOTE","UL","OL","LI","PRE","CODE","EM","STRONG","DEL","TABLE","THEAD","TBODY","TR","TH","TD","INPUT","A","IMG"]);
+  for(const el of [...template.content.querySelectorAll("*")]){
+    if(!allowed.has(el.tagName)){el.remove();continue}
+    if(el.tagName==="IMG"){
+      const alt=el.getAttribute("alt")||"",src=el.getAttribute("src")||"";
+      let key="";
+      try{key=decodeURIComponent(src)}catch{}
+      const image=p.Images?.[key];
+      if(typeof image==="string"&&/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=]+$/i.test(image)){
+        const safe=document.createElement("img");safe.alt=alt;safe.src=image;safe.loading="lazy";el.replaceWith(safe);
+      }else{
+        const placeholder=node("span",alt?"〔图片："+alt+"〕":"〔图片〕","md-image");
+        placeholder.title="仅显示技能目录内的安全图片";el.replaceWith(placeholder);
+      }
+      continue;
+    }
+    if(el.tagName==="A"){
+      const label=node("span","","md-link");
+      label.title="链接（仅预览）："+(el.getAttribute("href")||"");
+      label.append(...el.childNodes);el.replaceWith(label);continue;
+    }
+    const checked=el.tagName==="INPUT"&&el.hasAttribute("checked");
+    const start=el.tagName==="OL"?el.getAttribute("start"):null;
+    for(const attr of [...el.attributes])el.removeAttribute(attr.name);
+    if(el.tagName==="INPUT"){
+      el.type="checkbox";el.disabled=true;el.checked=checked;
+    }else if(el.tagName==="OL"&&/^\d{1,9}$/.test(start||""))el.setAttribute("start",start);
+  }
+  for(const pre of template.content.querySelectorAll("pre")){
+    const code=pre.querySelector("code");
+    if(!code)continue;
+    const button=node("button","","md-code-copy");
+    button.type="button";button.title="复制代码";button.setAttribute("aria-label","复制代码");button.innerHTML=copyIcon;
+    button.onclick=()=>copyText(code.textContent);
+    pre.append(button);
+  }
+  panel.append(template.content);
+  if(!panel.childNodes.length)panel.append(node("p",p.Content?"暂无可渲染的内容。":"文件为空。","md-empty"));
+}
 $("close-preview").onclick=()=>$("reader").close();
+$("reader").onclose=()=>{previewID++;clearTimeout(copyTimer)};
 $("preview").onclick=async()=>{
   const id=++previewID;
+  previewSource="";previewTruncated=false;
   $("skill-heading").textContent=selected+" / SKILL.md";
   $("location").textContent="正在定位本机技能目录…";
+  $("rendered").replaceChildren();
   $("markdown").textContent="";
+  $("reader-message").textContent="";
+  $("reader-limit").hidden=true;
+  $("copy-markdown").disabled=true;
+  readerMode("preview");
   $("reader").showModal();
   try{
     const p=await invoke("Preview",filter,selected);
     if(id!==previewID)return;
     $("location").textContent=p.Directory?(p.ByName?"按名称匹配 · 请核对目录\n":"")+p.Directory:"未找到可读取的本机 SKILL.md。技能可能已移除，或只记录了命令名称。";
-    $("markdown").textContent=p.Content+(p.Truncated?"\n… 仅显示前 256 KiB":"");
+    previewSource=p.Content||"";previewTruncated=!!p.Truncated;
+    $("markdown").textContent=previewSource;
+    $("copy-markdown").disabled=!previewSource;
+    $("reader-limit").hidden=!previewTruncated;
+    if(p.Directory)renderMarkdown(p);
+    $("rendered").scrollTop=0;
     $("markdown").scrollTop=0;
-  } catch { $("location").textContent="读取失败，请检查本机文件权限。"; }
+  } catch { if(id===previewID)$("location").textContent="读取失败，请检查本机文件权限。"; }
 };

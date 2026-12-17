@@ -15,7 +15,11 @@ exports.start=async ({handle,terminal})=>{
     if(message) job.reject(new Error(message))
     else job.resolve(Value)
   })
-  for(const method of require('./plugin.json').methods){
+  handle('CopyText',(native,text)=>{
+    if(typeof text!=='string'||Buffer.byteLength(text,'utf8')>1024*1024)throw Error('复制内容无效或过大')
+    return native('copy',text)
+  })
+  for(const method of require('./plugin.json').methods.filter(method=>method!=='CopyText')){
     handle(method,(_, ...args)=>new Promise((resolve,reject)=>{
       const id=randomUUID()
       calls.set(id,{resolve,reject})

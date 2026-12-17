@@ -1,17 +1,119 @@
 package main
 
 import (
+	"bytes"
+	"encoding/base64"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/text"
 )
 
 type SkillPreview struct {
-	Directory, Content string
-	ByName             bool
-	Truncated          bool
+	Directory, Content, Metadata, Rendered string
+	Images                                 map[string]string
+	ByName, Truncated                      bool
+}
+
+var skillMarkdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
+
+// Keep frontmatter visible as metadata while preserving the original source.
+// Raw HTML and unsafe URLs remain disabled in goldmark's default renderer.
+func renderSkillMarkdown(source string) (string, string, []string) {
+	markdown := strings.TrimPrefix(source, "\ufeff")
+	metadata := ""
+	if strings.HasPrefix(markdown, "---\n") || strings.HasPrefix(markdown, "---\r\n") {
+		first := strings.IndexByte(markdown, '\n') + 1
+		for offset := first; offset < len(markdown); {
+			next := strings.IndexByte(markdown[offset:], '\n')
+			end := len(markdown)
+			if next >= 0 {
+				end = offset + next
+			}
+			if strings.TrimSuffix(markdown[offset:end], "\r") == "---" {
+				metadata = strings.TrimRight(markdown[first:offset], "\r\n")
+				markdown = markdown[end:]
+				markdown = strings.TrimPrefix(markdown, "\n")
+				break
+			}
+			if next < 0 {
+				break
+			}
+			offset = end + 1
+		}
+	}
+	input := []byte(markdown)
+	document := skillMarkdown.Parser().Parse(text.NewReader(input))
+	images := []string{}
+	_ = ast.Walk(document, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if image, ok := node.(*ast.Image); entering && ok {
+			images = append(images, string(image.Destination))
+		}
+		return ast.WalkContinue, nil
+	})
+	var html bytes.Buffer
+	if err := skillMarkdown.Renderer().Render(&html, input, document); err != nil {
+		return metadata, "", nil
+	}
+	return metadata, html.String(), images
+}
+
+// Only embed small raster images below the already verified skill directory.
+// Root.OpenRoot/Open keep symlinks from escaping either trusted boundary.
+func previewImages(root *os.Root, skillDir string, images []string) map[string]string {
+	dir, err := root.OpenRoot(skillDir)
+	if err != nil {
+		return nil
+	}
+	defer dir.Close()
+	const maxImages, maxEach, maxTotal = 8, 2 << 20, 4 << 20
+	out := map[string]string{}
+	total := 0
+	for i, source := range images {
+		if i >= 64 || len(out) >= maxImages || total >= maxTotal {
+			break
+		}
+		u, err := url.Parse(source)
+		if err != nil || u.IsAbs() || u.Host != "" || u.RawQuery != "" || u.Fragment != "" || strings.Contains(u.Path, "\\") {
+			continue
+		}
+		name := filepath.FromSlash(u.Path)
+		if !filepath.IsLocal(name) {
+			continue
+		}
+		if _, ok := out[u.Path]; ok {
+			continue
+		}
+		file, err := dir.Open(name)
+		if err != nil {
+			continue
+		}
+		info, err := file.Stat()
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxEach || info.Size() > int64(maxTotal-total) {
+			file.Close()
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(file, maxEach+1))
+		file.Close()
+		if err != nil || len(data) > maxEach || len(data) > maxTotal-total {
+			continue
+		}
+		kind := http.DetectContentType(data)
+		if kind != "image/png" && kind != "image/jpeg" && kind != "image/gif" && kind != "image/webp" {
+			continue
+		}
+		total += len(data)
+		out[u.Path] = "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(data)
+	}
+	return out
 }
 
 // Only resolve installed skills from the selected records. Never accept a file path from the UI.
@@ -129,5 +231,8 @@ func readPreview(dir, rel string, seen map[string]bool) SkillPreview {
 		}
 		b = b[:end]
 	}
-	return SkillPreview{Directory: filepath.Dir(file), Content: strings.ToValidUTF8(string(b), "�"), Truncated: truncated}
+	content := strings.ToValidUTF8(string(b), "�")
+	metadata, rendered, images := renderSkillMarkdown(content)
+	return SkillPreview{Directory: filepath.Dir(file), Content: content, Metadata: metadata, Rendered: rendered,
+		Images: previewImages(root, filepath.Dir(rel), images), Truncated: truncated}
 }
