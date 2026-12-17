@@ -21,7 +21,8 @@ function windowContains(marker){
  const script=`Add-Type -AssemblyName UIAutomationClient; $p=Get-Process -Name 'Harness Sessions' -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; if(!$p){exit 0}; $root=[System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $all=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition); foreach($e in $all){if($e.Current.Name -like '*${marker}*'){Write-Output 'found';break}}; exit 0`
  return powershell(script)==='found'
 }
-async function waitFor(fn,label){for(let i=0;i<90;i++){try{if(await fn())return}catch{} await delay(1000)}throw Error('Timed out: '+label)}
+async function waitFor(fn,label,diagnose){for(let i=0;i<45;i++){try{if(await fn())return}catch{} await delay(1000)}if(diagnose)console.error('Diagnostic:',diagnose());throw Error('Timed out: '+label)}
+function describeWindow(pid){try{return powershell(`Add-Type -AssemblyName UIAutomationClient; $p=Get-Process -Id ([int]$env:TEST_PID) -ErrorAction SilentlyContinue; if(!$p){'process absent';exit}; 'handle='+$p.MainWindowHandle; if($p.MainWindowHandle -eq [IntPtr]::Zero){exit}; $root=[System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); if(!$root){'no automation root';exit}; $items=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition); 'elements='+$items.Count; foreach($e in $items){if($e.Current.Name){$e.Current.ControlType.ProgrammaticName+': '+$e.Current.Name}}`,{TEST_PID:String(pid)}).slice(0,6000)}catch(e){return String(e)}}
 function clickButton(pid, text, exclude=''){
  const script=`Add-Type -AssemblyName UIAutomationClient; Add-Type -AssemblyName UIAutomationTypes; $p=Get-Process -Id ([int]$env:TEST_PID) -ErrorAction SilentlyContinue; if(!$p -or !$p.MainWindowHandle){exit 0}; $root=[System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $condition=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button); $items=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$condition); foreach($e in $items){$name=$e.Current.Name; if($name -like ('*'+$env:TEST_TEXT+'*') -and (!$env:TEST_EXCLUDE -or $name -notlike ('*'+$env:TEST_EXCLUDE+'*'))){try {$e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Write-Output 'clicked'; break} catch {}}}; exit 0`
  return powershell(script,{TEST_PID:String(pid),TEST_TEXT:text,TEST_EXCLUDE:exclude})==='clicked'
@@ -32,7 +33,7 @@ async function main(){
  const env={...process.env,USERPROFILE:home,HOME:home,GEMINI_CLI_HOME:home}
  const child=spawn(stats,[],{env,stdio:'ignore'})
  try {
-  await waitFor(()=>clickButton(child.pid,'alpha','synthetic'),'Skill Stats alpha ranking')
+  await waitFor(()=>clickButton(child.pid,'alpha','synthetic'),'Skill Stats alpha ranking',()=>describeWindow(child.pid))
   await waitFor(()=>clickButton(child.pid,'alpha synthetic session'),'Skill Stats alpha session')
   console.log('Requested cold-start session')
   await waitFor(()=>sessionPid(),'cold-start session window')
