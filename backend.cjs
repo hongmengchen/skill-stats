@@ -4,13 +4,30 @@ const {createInterface}=require('node:readline')
 const path=require('node:path')
 
 exports.start=async ({handle,terminal})=>{
-  const worker=spawn(path.join(__dirname,'stats-worker.exe'),[],{windowsHide:true,stdio:['pipe','pipe','ignore']})
+  const binary=process.env.SKILL_STATS_WORKER||path.join(__dirname,'stats-worker.exe')
+  const worker=spawn(binary,[],{windowsHide:true,stdio:['pipe','pipe','ignore']})
   const calls=new Map()
-  let closing=false
-  worker.on('exit',()=>{if(!closing)process.exit(1)})
-  createInterface({input:worker.stdout}).on('line',line=>{
-    const {ID,Value,Error:message}=JSON.parse(line)
+  let stopped=false
+  function stop(){
+    if(stopped)return
+    stopped=true
+    // A terminal owns its worker. On Ctrl+C the scan may still be
+    // reading logs, before CancelInventory is available.
+    if(terminal&&calls.size&&worker.pid&&worker.exitCode===null)worker.kill()
+    for(const job of calls.values())job.reject(new Error('worker unavailable'))
+    calls.clear()
+    worker.stdin.end()
+  }
+  worker.on('error',stop)
+  worker.stdin.on('error',stop)
+  worker.stdout.on('error',stop)
+  worker.on('close',stop)
+  createInterface({input:worker.stdout}).on('error',stop).on('line',line=>{
+    let reply
+    try{reply=JSON.parse(line)}catch{return stop()}
+    const {ID,Value,Error:message}=reply||{}
     const job=calls.get(ID)
+    if(!job)return
     calls.delete(ID)
     if(message) job.reject(new Error(message))
     else job.resolve(Value)
@@ -21,10 +38,12 @@ exports.start=async ({handle,terminal})=>{
   })
   for(const method of require('./plugin.json').methods.filter(method=>method!=='CopyText')){
     handle(method,(_, ...args)=>new Promise((resolve,reject)=>{
+      if(stopped)return reject(new Error('worker unavailable'))
       const id=randomUUID()
+      const request=JSON.stringify({id,method,args})
       calls.set(id,{resolve,reject})
-      worker.stdin.write(JSON.stringify({id,method,args})+'\n')
+      worker.stdin.write(request+'\n')
     }))
   }
-  if(terminal)return ()=>{closing=true;worker.stdin.end()}
+  if(terminal)return stop
 }

@@ -199,6 +199,10 @@ func localPath(p string) bool {
 }
 
 func readPreview(dir, rel string, seen map[string]bool) SkillPreview {
+	return readSkillFile(dir, rel, seen, true)
+}
+
+func readSkillFile(dir, rel string, seen map[string]bool, render bool) SkillPreview {
 	file := filepath.Join(dir, rel)
 	if seen[file] {
 		return SkillPreview{}
@@ -232,6 +236,9 @@ func readPreview(dir, rel string, seen map[string]bool) SkillPreview {
 		b = b[:end]
 	}
 	content := strings.ToValidUTF8(string(b), "�")
+	if !render {
+		return SkillPreview{Directory: filepath.Dir(file), Content: content, Truncated: truncated}
+	}
 	metadata, rendered, images := renderSkillMarkdown(content)
 	return SkillPreview{Directory: filepath.Dir(file), Content: content, Metadata: metadata, Rendered: rendered,
 		Images: previewImages(root, filepath.Dir(rel), images), Truncated: truncated}

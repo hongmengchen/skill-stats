@@ -28,12 +28,31 @@
 ```powershell
 node cli.cjs --help
 node cli.cjs rank --project . --json
+node cli.cjs inventory --json
+node cli.cjs inventory --project . --issues --json
 node cli.cjs tui
 ```
 
 支持 rank、history --skill NAME、preview --skill NAME。按 --agent codex、claude 或 antigravity、--start 和 --end 日期、--project 完整路径筛选。历史默认不导出完整路径和会话标识。
 
 TUI 用方向键选择、Enter 查看、Esc 返回、q 退出。普通命令不提示输入，`--json` 只向 stdout 输出结果。错误写入 stderr，退出码 0 表示成功、1 表示执行失败、2 表示用法错误、130 表示取消。取消等待不会撤销已提交给共享后台的操作。
+
+## 技能库
+
+启动后默认显示「使用排行」。切换到「技能库」即可浏览尚未使用过的技能。也可以从某个排行条目进入技能库，遇到同名候选时选择要查看的那一份。按原名、安装名或仓库搜索，结合 Agent、项目、管理工具及「仅异常」缩小范围。刷新会重新检查本地目录，取消后保留上一次完成的结果。
+
+![技能库中的安装来源和套件诊断，使用合成数据](docs/inventory.png)
+
+- **现有技能**按可确认的仓库和仓库内路径归类。来源不完整的副本各自保留。**物理副本**按实际技能目录计数。**Agent 入口**统计发现的路径，多个链接可共用一份内容。缺失的管理记录仍会列出。**历史技能名**按本机已加载的全部历史去重，包括已移除的技能。
+- **去哪里改**优先显示所选仓库中能精确匹配来源和相对路径的目录。只有锁文件时，先向维护者核实编辑位置。**通过谁更新**列出本机管理记录，多个工具同时指向该目录时先核实更新权。声明的 Agent 与实际发现的入口分别展示。
+- **预览**支持切换所选副本的 Markdown 预览与源码，外部图片以文字占位。**对比副本**以左侧为基准，列出右侧新增、缺失和内容变更的相对路径，涵盖脚本和参考文件。查看[深色界面](docs/inventory-dark.png)和[并排对比](docs/inventory-compare.png)。
+- **异常**区分套件成员缺失、来源不明、引用指向另一来源、重叠副本、别名、待拉取和基线变化。只读扫描不联系远端，也不写入技能、管理器配置或安装锁。它无法判断远端是否有更新或还原历史使用时的文件版本。
+
+在设置中填写项目根目录或个人技能仓库目录，每行一个本机绝对路径。还可以指定包含 `library.json` 的 Magpie 配置目录。默认读取 Agent 技能目录、插件缓存、`~/.agents/skills` 和 `$XDG_CONFIG_HOME/magpie/library/skills`（未设置时使用 `~/.config/magpie` 下的技能库）。项目读取 `skills/`、`.agents/skills/` 和 Agent 专用目录。项目锁为 `skills-lock.json`，全局安装记录来自 `~/.agents/.skill-lock.json` 及已配置的 `$XDG_STATE_HOME/skills/.skill-lock.json`。越界链接仅提示，确认可信后可在设置中添加对应技能仓库。
+
+如果你在仓库的 `.agents/skills/` 维护套件，请将仓库根目录填入「个人技能仓库」。技能库会读取该仓库的 Git origin 和相对路径，优先采用项目锁中的依赖记录。链接到库外的目录不会继承这个仓库的来源。此判断没有检查文件是否已提交。
+
+`inventory --json` 返回 `schemaVersion: 1`，包含计数、`diagnostics` 和 `items`。指定 `--project` 临时替换项目列表，全局和个人库仍可见。`--issues` 只筛选条目，总计维持扫描范围。每项提供脱敏 ID、来源标识、范围、管理器、可用状态、入口、历史归属、基线和异常码。默认不导出绝对路径、主机、原始 URL、凭据、正文和会话内容。常规技能名仍可见，疑似敏感值与不符合安全格式的名称显示为 `null`。分享本机界面或预览前请检查隐私内容。
 
 ## 开始使用
 
@@ -87,11 +106,15 @@ Agent 图标仅用于识别数据源。Codex 图标来自 OpenAI.Codex Windows �
 ```powershell
 go test ./...
 go vet ./...
+go build -tags plugin -trimpath -ldflags="-s -w" -o stats-worker.exe .
+node --test tests/ranking.test.mjs tests/inventory.test.cjs
 go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stats.exe .
 .\skill-stats.exe
 ```
 
 桌面窗口使用 [Wails](https://wails.io/)。安装包使用 NSIS 构建。
+
+CLI 和插件测试默认使用同目录的 worker。构建到其他位置时，可用 `SKILL_STATS_WORKER` 指定本机可信的构建产物。详见[技能库验收报告](docs/inventory-acceptance.md)。
 
 发布新版本时，同步更新 `plugin.json`、`update.go` 和 `installer.nsi` 的版本号。
 

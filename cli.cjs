@@ -1,7 +1,74 @@
 #!/usr/bin/env node
 const {run,usage}=require('./runtime/terminal.cjs')
+const {createHash}=require('node:crypto')
+
+// Build the export from a closed set of fields. Never forward display text.
+const issueCodes=new Set([
+ 'settings','home','missing_root','invalid_root','linked_root','limit','permission','cancelled',
+ 'source-invalid','source-read','source-entry','source-limit','invalid_name',
+ 'missing','pending','broken','outside','loop','unverified','unavailable',
+ 'managers','conflict','unknown','alias','potential','multiple-sources','duplicate','ambiguous',
+ 'truncated','reference-unknown','reference-missing','reference-cross',
+ 'baseline-conflict','baseline-alias','baseline-different','digest-read','digest-limit','digest-link'
+])
+function codes(issues){
+ return [...new Set((issues||[]).map(i=>issueCodes.has(i.Code)?i.Code:'unknown'))]
+}
+function safeName(s){
+ if(typeof s!=='string'||s.length>64||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s))return null
+ if(['kube-token','argo-token','npm-token'].includes(s))return s
+ if(/[a-z0-9]{32,}/.test(s))return null
+ if(/^(?:sk-|glpat-|xox[baprs]-|gh[pousr]-|github-pat-|akia|asia)|(?:^|-)(?:token|secret|password|credential|bearer|api-key)(?:-|$)/.test(s))return null
+ return s
+}
+function opaque(kind,value){
+ return kind+'-'+createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0,24)
+}
+function count(n){return Number.isSafeInteger(n)&&n>=0?n:0}
+function scope(s){return ['global','project','library'].includes(s)?s:'unknown'}
+function publicItem(item){
+ const id=opaque('copy',item.ID)
+ const evidence=item.Sources||[]
+ const sources=evidence.filter(s=>s.Repo&&s.Path).map(s=>opaque('source',[s.Repo,s.Path]))
+ const sourceIds=[...new Set(sources)].sort()
+ const names=[...(item.Manager||'').split('、'),...evidence.map(s=>s.Manager)]
+ const managers=[...new Set(names.filter(m=>['Skills CLI','Magpie','Git'].includes(m)))]
+ const issues=codes(item.Issues)
+ if(item.Ambiguous===true&&!issues.includes('ambiguous'))issues.push('ambiguous')
+ const last=typeof item.Last==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(item.Last)?item.Last:null
+ return {
+  id,name:safeName(item.Name),original:safeName(item.Original),
+  sourceId:sourceIds.length===1?sourceIds[0]:opaque('local',id),sourceIds,
+  scope:scope(item.Scope),projectId:item.Project?opaque('project',item.Project):null,
+  manager:managers.join('、')||'未知',managers,
+  status:item.Present===true?'present':'unavailable',
+  baseline:item.Baseline==='与安装基线一致'?'match':item.Baseline==='与安装基线不同'?'different':'unverified',
+  last,count:count(item.Count),ambiguous:item.Ambiguous===true,
+  entries:(item.Entries||[]).map(e=>({
+   agent:['Codex','Claude Code','Antigravity','共享'].includes(e.Agent)?e.Agent:'unknown',
+   scope:scope(e.Scope),projectId:e.Project?opaque('project',e.Project):null
+  })),
+  issues
+ }
+}
+async function inventory(call,o){
+ // A broken settings file must not prevent the scanner from reporting it.
+ const p=await call('LoadSettings','','').catch(()=>({}))
+ const scan=await call('Scan',p.Codex||'',p.Claude||'',p.Antigravity||'')
+ const report=await call('Inventory',o.project||'')
+ const diagnostics=codes(report.Diagnostics)
+ if(scan?.Failed)diagnostics.push('history-read')
+ if(scan?.Skipped)diagnostics.push('history-skipped')
+ return {
+  schemaVersion:1,cancelled:report.Cancelled===true,
+  skills:count(report.Skills),copies:count(report.Copies),entrances:count(report.Entrances),
+  historical:count(report.Historical),diagnostics,
+  items:(report.Items||[]).map(publicItem).filter(i=>!o.issues||i.issues.length)
+ }
+}
+
 const adapter={
- home:'rank',commands:['rank','history','preview'],help:'rank | history --skill NAME | preview --skill NAME [--agent codex|claude|antigravity] [--start YYYY-MM-DD] [--end YYYY-MM-DD]',
+ home:'rank',commands:['rank','history','preview','inventory'],help:'rank | history --skill NAME | preview --skill NAME [--agent codex|claude|antigravity] [--start YYYY-MM-DD] [--end YYYY-MM-DD] | inventory --json [--project DIR] [--issues]',
  hints:'a 全部   c Codex   d Claude Code   g Antigravity   Enter 使用历史   / 搜索',
  keys:{a:'all',c:'codex',d:'claude',g:'antigravity'},
  async connect(){
@@ -10,6 +77,7 @@ const adapter={
  return {call:(method,...args)=>methods.get(method)(null,...args),close}
  },
  async query(call,name,o){
+ if(name==='inventory')return inventory(call,o)
  const agents={antigravity:'Antigravity',codex:'Codex',claude:'Claude Code','claude code':'Claude Code',all:'','':''}
  const id=(name in agents?name:o.agent||'').toLowerCase()
  if(!Object.hasOwn(agents,id))usage('agent: codex | claude | antigravity')

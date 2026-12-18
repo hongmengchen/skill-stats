@@ -5,17 +5,23 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Skill Stats</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="inventory.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <header>
     <img src="icon.svg" alt="">
     <h1>Skill Stats</h1>
+    <nav aria-label="页面">
+      <button id="usage-tab" aria-controls="usage" aria-pressed="true">使用排行</button>
+      <button id="inventory-tab" aria-controls="inventory" aria-pressed="false">技能库</button>
+    </nav>
     <div class="spacer"></div>
+    <button id="cancel-scan" hidden>取消扫描</button>
     <button id="refresh"><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7"/></svg>刷新</button>
     <button id="settings">设置</button>
   </header>
-  <main>
+  <main id="usage">
     <section class="filters" aria-label="筛选">
       <div id="agents" role="group" aria-label="Agent">
         <button data-agent="" aria-pressed="true">全部</button>
@@ -46,7 +52,7 @@
       </section>
       <section class="panel" id="details" hidden>
         <div class="detail-head">
-          <div class="title-row"><h2 id="name"></h2><button id="preview" aria-haspopup="dialog">预览 SKILL.md</button></div>
+          <div class="title-row"><h2 id="name"></h2><button id="locate">在技能库查看</button><button id="preview" aria-haspopup="dialog">预览 SKILL.md</button></div>
           <p id="last"></p>
           <div class="counts"><span>合计 <b id="count"></b></span><span><i class="codex"></i>Codex <b id="codex"></b></span><span><i class="claude"></i>Claude Code <b id="claude"></b></span><span><i class="gravity"></i>Antigravity <b id="gravity"></b></span></div>
           <div class="plot-title"><small id="span"></small><small id="point"></small></div>
@@ -65,6 +71,50 @@
     </div>
     <footer><span role="status" id="status"></span><span>每轮每个 Skill 计一次</span></footer>
   </main>
+  <main id="inventory" hidden>
+    <section class="filters" aria-label="技能库筛选">
+      <input type="search" id="lookup" placeholder="搜索安装名、原名或仓库" aria-label="搜索安装名、原名或仓库">
+      <select id="agent-filter" aria-label="Agent 入口"><option value="">全部 Agent</option></select>
+      <select id="scope-filter" aria-label="安装范围"><option value="">全部范围</option></select>
+      <select id="manager-filter" aria-label="管理工具"><option value="">全部工具</option></select>
+      <label class="issue-toggle"><input type="checkbox" id="issues-only">仅异常</label>
+      <button id="reset-filters" hidden>清除筛选</button>
+    </section>
+    <section class="metrics" aria-label="扫描总览">
+      <div>现有技能<strong id="inv-skills">—</strong></div>
+      <div>物理副本<strong id="inv-copies">—</strong></div>
+      <div>Agent 入口<strong id="inv-entrances">—</strong></div>
+      <div title="本机使用日志中出现过的不同技能名，包含现有技能">历史技能名<strong id="inv-historical">—</strong></div>
+      <span class="spacer"></span><span id="scan-root" class="label"></span>
+    </section>
+    <div id="scan-message" role="status" hidden></div>
+    <details id="diagnostics" hidden><summary></summary><ul></ul></details>
+    <div class="panels">
+      <section class="panel" aria-label="安装列表">
+        <div class="heading"><h2>安装来源</h2><small id="matches" aria-live="polite"></small></div>
+        <div class="scroll" id="installations"></div>
+      </section>
+      <section class="panel" id="installation" aria-label="安装详情">
+        <div class="empty" id="inv-empty">正在扫描本机技能…</div>
+        <div class="scroll" id="facts" hidden></div>
+      </section>
+    </div>
+    <footer><span id="inv-status" role="status"></span><span>本机只读 · 远端未检查</span></footer>
+  </main>
+  <dialog id="compare" aria-labelledby="compare-heading">
+    <div class="title-row"><h2 id="compare-heading">副本对比</h2><button id="close-compare" autofocus>关闭</button></div>
+    <div class="pair">
+      <div><small>左侧 · 当前副本</small><strong id="left-name"></strong><small id="left-path"></small></div>
+      <label>右侧 · 对比副本<select id="other-copy"></select><small id="right-path"></small></label>
+    </div>
+    <h3>文件差异 <small>右侧相对左侧</small></h3>
+    <div id="differences" role="status" tabindex="0"></div>
+    <h3>SKILL.md</h3>
+    <div class="pair" id="documents">
+      <pre id="left-doc" aria-label="左侧 SKILL.md" tabindex="0"></pre>
+      <pre id="right-doc" aria-label="右侧 SKILL.md" tabindex="0"></pre>
+    </div>
+  </dialog>
   <dialog id="reader" aria-labelledby="skill-heading">
     <div class="title-row"><h2 id="skill-heading"></h2><button id="close-preview" autofocus>关闭</button></div>
     <p id="location"></p>
@@ -89,6 +139,12 @@
       <label>Codex<input id="cx" placeholder="~/.codex" spellcheck="false"></label>
       <label>Claude Code<input id="cc" placeholder="~/.claude" spellcheck="false"></label>
       <label>Antigravity<input id="ag" placeholder="~/.gemini" spellcheck="false"></label>
+      <h2>技能库扫描范围</h2>
+      <p>项目和个人仓库每行填写一个本机绝对路径。Magpie 留空使用默认位置。</p>
+      <label>项目根目录<textarea id="projects" rows="2" placeholder="C:\work\demo-project" spellcheck="false"></textarea></label>
+      <label>个人技能仓库<textarea id="repositories" rows="2" placeholder="C:\work\demo-skills" spellcheck="false"></textarea></label>
+      <label>Magpie 配置根目录<input id="magpie" placeholder="~/.config/magpie" spellcheck="false"></label>
+      <p id="settings-error" role="alert" hidden></p>
       <label>外观<select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><div class="actions"><button type="button" id="cancel">取消</button><button class="primary">保存并刷新</button></div>
     </form>
     <section class="updates" aria-label="应用更新">

@@ -7,7 +7,10 @@ import (
 	"path/filepath"
 )
 
-type Preferences struct{ Codex, Claude, Antigravity, Theme string }
+type Preferences struct {
+	Codex, Claude, Antigravity, Theme string
+	Projects, Repositories, Magpie    string
+}
 
 func settingsFile() (string, error) {
 	home, err := os.UserHomeDir()
