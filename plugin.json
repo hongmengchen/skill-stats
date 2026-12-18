@@ -1,8 +1,8 @@
 {
   "id": "skill-stats",
   "name": "Skill Stats",
-  "version": "0.6.0",
-  "description": "本地技能使用趋势、关联会话和 SKILL.md 预览",
+  "version": "0.7.0",
+  "description": "本地技能使用趋势、技能库与安装来源、关联会话和 SKILL.md 预览",
   "engines": {
     "harnessDesk": "^1.0.0"
   },
@@ -22,7 +22,11 @@
     "SaveSettings",
     "ResolveSession",
     "Preview",
-    "CopyText"
+    "CopyText",
+    "Inventory",
+    "InventoryPreview",
+    "InventoryDiff",
+    "CancelInventory"
   ],
   "entries": {
     "gui": "web/index.html",
@@ -50,7 +54,8 @@
     ],
     "commands": [
       "tui",
-      "help"
+      "help",
+      "inventory"
     ],
     "provides": "skills",
     "links": [

@@ -53,11 +53,12 @@ type cachedFile struct {
 }
 
 type Tracker struct {
-	scanMu  sync.Mutex
-	cache   map[string]*cachedFile
-	mu      sync.RWMutex
-	records []Usage
-	homes   map[string]string
+	inventory inventoryState
+	scanMu    sync.Mutex
+	cache     map[string]*cachedFile
+	mu        sync.RWMutex
+	records   []Usage
+	homes     map[string]string
 }
 
 type ScanReport struct {

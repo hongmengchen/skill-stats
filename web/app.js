@@ -1,5 +1,6 @@
 const {Call} = window.desk ? {} : await import("/wails/runtime.js");
 import {sortRanks} from './ranking.mjs';
+import {createInventory, isRoot} from './inventory.mjs';
 
 const $ = id => document.getElementById(id);
 const invoke = window.desk?.invoke || ((method, ...args) => Call.ByName("main.Tracker." + method, ...args));
@@ -63,7 +64,7 @@ async function update() {
     const stats = query ? await invoke("GetStats", query) : { Total:0, Days:0, Ranks:[] };
     if (id !== generation) return;
     filter = query;
-    ranks = stats.Ranks;
+    ranks = stats.Ranks || [];
     $("total").textContent = number(stats.Total);
     $("skills").textContent = number(ranks.length);
     $("days").textContent = number(stats.Days);
@@ -122,7 +123,7 @@ async function showDetail(rank, button) {
   list.scrollTop = 0;
   $("by-session").disabled=$("by-time").disabled=true;
   try {
-    const rows = await invoke("GetHistory",filter,selected);
+    const rows = await invoke("GetHistory",filter,selected) || [];
     if (id !== historyID) return;
     drawTrend(rows);
     const groups=new Map();
@@ -181,24 +182,52 @@ async function showDetail(rank, button) {
   } catch (err) { if (id === historyID) { $("span").textContent="读取失败"; error(err); } }
 }
 
+let scanning = false;
+const inventory = createInventory({$, invoke, node, stamp, number, preview, updateControls});
+function updateControls() {
+  $("refresh").disabled = $("settings").disabled = scanning || inventory.busy;
+  $("cancel-scan").hidden = !inventory.busy;
+}
+function showPage(library, name) {
+  $("usage").hidden = library;
+  $("inventory").hidden = !library;
+  $("usage-tab").setAttribute("aria-pressed", !library);
+  $("inventory-tab").setAttribute("aria-pressed", library);
+  updateControls();
+  if (library) {
+    if (name) inventory.locate(name);
+    if (scanning) $("inv-status").textContent = "正在读取本地记录，随后扫描技能…";
+    else inventory.open();
+  }
+}
+$("usage-tab").onclick = () => showPage(false);
+$("inventory-tab").onclick = () => showPage(true);
+$("locate").onclick = () => showPage(true, selected);
+
 async function scan() {
-  $("refresh").disabled = $("settings").disabled = true;
+  scanning = true;
+  updateControls();
+  inventory.invalidate();
   $("status").textContent = "正在扫描本地会话…";
   try {
     if (!window.desk) standaloneSessions = await invoke('SessionsAvailable').catch(() => false);
     await load();
     const report = await invoke("Scan",prefs.Codex,prefs.Claude,prefs.Antigravity||"");
-    const messages = report.Missing.map(name => name + " 未找到日志目录");
+    const messages = (report.Missing || []).map(name => name + " 未找到日志目录");
     if (report.Failed) messages.push(report.Failed + " 个文件或目录读取失败（可能包含损坏的压缩日志），刷新可重试");
     if (report.Skipped) messages.push("跳过 " + report.Skipped + " 条异常记录");
     reports = messages.join(" · ");
     $("status").textContent = "已扫描 " + number(report.Sessions) + " 个会话 · 更新于 " + new Date().toTimeString().slice(0,8);
     await update();
-  } catch (err) {
+  } catch {
     $("status").textContent = "扫描失败";
     $("blank").textContent = "请检查数据目录";
-    error(err);
-  } finally { $("refresh").disabled = $("settings").disabled = false; }
+    notice("本地记录或设置读取失败，请检查配置格式和目录权限后刷新。");
+  } finally {
+    scanning = false;
+    updateControls();
+    if (!$("inventory").hidden) inventory.open();
+  }
 }
 
 $("agents").onclick = e => {
@@ -219,7 +248,8 @@ $("period").onchange = () => {
 $("start").onchange = $("end").onchange = update;
 $("search").oninput = renderRanking;
 $("sort").onchange = () => { renderRanking(); $("ranking").scrollTop=0; };
-$("refresh").onclick = scan;
+$("refresh").onclick = () => $("inventory").hidden ? scan() : inventory.open(true);
+const fields = {cx:"Codex", cc:"Claude", ag:"Antigravity", projects:"Projects", repositories:"Repositories", magpie:"Magpie", theme:"Theme"};
 const updater = (method, ...args) => Call.ByName("main.Updater." + method, ...args);
 let available = "";
 let installing = false;
@@ -232,7 +262,7 @@ $("check").onclick = async () => {
   button.disabled = true;
   try {
     if (available) {
-      if (["cx","cc","ag"].some(key => $(key).value.trim() !== (prefs[{cx:"Codex",cc:"Claude",ag:"Antigravity"}[key]]||""))) {
+      if (Object.entries(fields).some(([id,key]) => $(id).value.trim() !== (prefs[key] || (id === "theme" ? "system" : "")))) {
         status.textContent = "数据目录有未保存的修改，请先保存或取消修改再更新。";
         return;
       }
@@ -267,20 +297,39 @@ $("check").onclick = async () => {
   } finally { button.disabled = installing; }
 };
 $("settings").onclick = async () => {
-  try { await load(); } catch(err) { error(err); return; }
-  $("cx").value=prefs.Codex;
-  $("cc").value=prefs.Claude;
-  $("ag").value=prefs.Antigravity||"";
-  $("theme").value=prefs.Theme||"system";
+  try { await load(); } catch {
+    const notify = $("inventory").hidden ? notice : inventory.message;
+    notify("设置损坏或无法读取，请检查配置文件格式和访问权限后重试。");
+    return;
+  }
+  for (const [id,key] of Object.entries(fields)) $(id).value = prefs[key] || (id === "theme" ? "system" : "");
+  $("settings-error").hidden = true;
   if (!window.desk) updater("Version").then(v => $("version").textContent = v).catch(error);
   $("config").showModal();
 };
 $("cancel").onclick = () => $("config").close();
 $("paths").onsubmit = async e => {
   e.preventDefault();
+  const values = {};
+  for (const [id,key] of Object.entries(fields)) {
+    values[key] = $(id).value.trim();
+    if (!["projects","repositories","magpie"].includes(id)) continue;
+    const roots = values[key].split("\n").map(s => s.trim()).filter(Boolean);
+    if (!roots.every(isRoot)) {
+      $("settings-error").textContent = "请填写本机目录的完整绝对路径，避免使用相对路径或磁盘根目录。";
+      $("settings-error").hidden = false;
+      $(id).focus();
+      return;
+    }
+    values[key] = roots.join("\n");
+  }
   try {
-    await invoke("SaveSettings",{Codex:$("cx").value.trim(),Claude:$("cc").value.trim(),Antigravity:$("ag").value.trim(),Theme:$("theme").value});
-  } catch(err) { alert(String(err)); return; }
+    await invoke("SaveSettings", values);
+  } catch {
+    $("settings-error").textContent = "设置保存失败，请检查目录和写入权限。";
+    $("settings-error").hidden = false;
+    return;
+  }
   $("config").close();
   scan();
 };
@@ -308,7 +357,11 @@ grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId))resize(100*(e.clie
 grip.onkeydown=e=>{if(["ArrowLeft","ArrowRight"].includes(e.key))resize(+localStorage.getItem("skillSplit")+(e.key==="ArrowLeft"?-2:2))};
 
 $("project").oninput=update;
-window.desk?.on?.("project",ctx=>{$("project").value=ctx.project||"";update()});
+window.desk?.on?.("project",ctx=>{
+  $("project").value=ctx.project||"";
+  update();
+  if (!scanning && !$("inventory").hidden) inventory.open();
+});
 
 // Use calendar dates so daylight-saving changes never shift a bar.
 function drawTrend(rows) {
@@ -445,10 +498,11 @@ function renderMarkdown(p){
 }
 $("close-preview").onclick=()=>$("reader").close();
 $("reader").onclose=()=>{previewID++;clearTimeout(copyTimer)};
-$("preview").onclick=async()=>{
+$("preview").onclick=()=>preview(selected);
+async function preview(name, installationID){
   const id=++previewID;
+  $("skill-heading").textContent=name+" / SKILL.md";
   previewSource="";previewTruncated=false;
-  $("skill-heading").textContent=selected+" / SKILL.md";
   $("location").textContent="正在定位本机技能目录…";
   $("rendered").replaceChildren();
   $("markdown").textContent="";
@@ -458,7 +512,7 @@ $("preview").onclick=async()=>{
   readerMode("preview");
   $("reader").showModal();
   try{
-    const p=await invoke("Preview",filter,selected);
+    const p=installationID ? await invoke("InventoryPreview",installationID) : await invoke("Preview",filter,name);
     if(id!==previewID)return;
     $("location").textContent=p.Directory?(p.ByName?"按名称匹配 · 请核对目录\n":"")+p.Directory:"未找到可读取的本机 SKILL.md。技能可能已移除，或只记录了命令名称。";
     previewSource=p.Content||"";previewTruncated=!!p.Truncated;
@@ -469,4 +523,4 @@ $("preview").onclick=async()=>{
     $("rendered").scrollTop=0;
     $("markdown").scrollTop=0;
   } catch { if(id===previewID)$("location").textContent="读取失败，请检查本机文件权限。"; }
-};
+}

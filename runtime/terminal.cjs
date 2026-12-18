@@ -99,7 +99,7 @@ function screen(api,o){
 }
 async function main(root,adapter){
  const manifest=require(path.join(root,'plugin.json'))
- const options=Object.fromEntries([...['json','help','version','yes','final'].map(k=>[k,{type:'boolean'}]),...['project','agent','start','end','skill','search','page','limit','id','cursor'].map(k=>[k,{type:'string'}])])
+ const options=Object.fromEntries([...['json','help','version','yes','final','issues'].map(k=>[k,{type:'boolean'}]),...['project','agent','start','end','skill','search','page','limit','id','cursor'].map(k=>[k,{type:'string'}])])
  let parsed
  try{parsed=parseArgs({options,allowPositionals:true})}catch(e){usage(e.message)}
  const {values:o,positionals:[cmd=adapter.home,...extra]}=parsed
@@ -107,7 +107,18 @@ async function main(root,adapter){
  if(o.version)return emit(o.json?{id:manifest.id,version:manifest.version}:manifest.name+' '+manifest.version)
  if(o.help)return emit(manifest.id+' '+adapter.help+' | tui  [--project DIR] [--json] [--version] [--help]')
  if(extra.length||![...adapter.commands,'tui'].includes(cmd))usage('未知命令，请使用 --help')
- if(o.project)o.project=require("node:fs").realpathSync.native(path.resolve(o.project))
+ if(cmd==='inventory'){
+   if(!o.json||Object.keys(o).some(k=>!['json','project','issues'].includes(k)))usage('inventory --json [--project DIR] [--issues]')
+   // Preserve junctions for the scanner's own boundary checks. Settings
+   // accept newline-delimited projects, but this option selects one root.
+   if(o.project!==undefined){
+     if(!o.project.trim()||/[\r\n]/.test(o.project))usage('invalid project')
+     o.project=path.resolve(o.project)
+   }
+ }else{
+   if(o.issues)usage('--issues requires inventory')
+   if(o.project)o.project=require("node:fs").realpathSync.native(path.resolve(o.project))
+ }
  if(cmd==='tui'&&(o.json||!input.isTTY||!output.isTTY))usage('tui requires an interactive terminal')
  if(['sync','add'].includes(cmd)&&(!o.yes||!o.project))usage('同步需要明确指定 --project PATH --yes')
  const client=await (adapter.connect||service)(root,manifest)
@@ -115,12 +126,20 @@ async function main(root,adapter){
  const api={...adapter,title:manifest.name,query:(name,opts)=>adapter.query(client.call,name,opts)}
  try{
  if(cmd==='tui')process.exitCode=await screen(api,o)
- else emit(await api.query(cmd,o))
+ else {
+   const result=await api.query(cmd,o)
+   emit(result)
+   if(cmd==='inventory'&&result.cancelled)process.exitCode=130
+ }
  }finally{client.close()}
 }
 exports.run=(root,adapter)=>main(root,adapter).catch(e=>{
  const code=e.code===2?2:1
- console.error(process.argv.includes('--json')?JSON.stringify({error:e.message,code}):clean(e.message))
+ // Argument parser and filesystem errors can contain raw user input.
+ const error=process.argv.slice(2).includes('inventory')
+   ?code===2?'inventory --json [--project DIR] [--issues]':'inventory failed'
+   :e.message
+ console.error(process.argv.includes('--json')?JSON.stringify({error,code}):clean(error))
  process.exitCode=code
 })
 exports.usage=usage

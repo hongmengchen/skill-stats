@@ -7,7 +7,7 @@ const child=require('node:child_process')
 test('plugin copies through the authorized host without exposing the clipboard to the worker',async()=>{
   const spawn=child.spawn,stdout=new PassThrough(),fake=new EventEmitter()
   fake.stdout=stdout
-  fake.stdin={write(){},end(){stdout.end()}}
+  fake.stdin=new PassThrough()
   child.spawn=()=>fake
   try{
     const handlers=new Map()

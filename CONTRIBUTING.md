@@ -15,4 +15,6 @@
 3. 在 Windows 上执行 `go vet ./...`、`go test ./...`。修改统计逻辑时，用合成 JSONL 验证同轮去重和日期边界。
 4. 提交 Pull Request 时说明改动范围、验证结果和未覆盖的情况。界面改动请附浅色或深色截图。
 
+修改技能库时，请用临时用户目录构造 `demo-*` 样例。先用 `go build -tags plugin -o stats-worker.exe .` 构建插件进程，再运行 `node --test tests/inventory.test.cjs`。界面回归和只读边界见[技能库验收报告](docs/inventory-acceptance.md)。
+
 [Windows 工作流](https://github.com/hongmengchen/skill-stats/actions/workflows/ci.yml) 会在 Pull Request 中运行构建和测试。日常贡献无需修改发布版本号。

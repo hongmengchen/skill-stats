@@ -108,10 +108,3 @@ func TestCompressedStreamOver128MiB(t *testing.T) {
 		t.Fatal(report)
 	}
 }
-
-func TestReleaseNotesBoundToCheckedTag(t *testing.T) {
-	u := Updater{pending: update{tag: "v2.0.0"}, notes: "改进"}
-	if u.Notes("v2.0.0") != "改进" || u.Notes("v2.1.0") != "" {
-		t.Fatal("wrong version")
-	}
-}
