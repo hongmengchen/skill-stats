@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon.png" width="88" height="88" alt="Skill Stats Logo">
+  <img src="assets/icon.svg" width="88" height="88" alt="Skill Stats Logo">
 </p>
 
 <h1 align="center">Skill Stats</h1>
@@ -16,10 +16,9 @@
   <a href="https://github.com/hongmengchen/skill-stats/releases/latest"><strong>下载 Windows x64 安装包</strong></a> · <a href="https://github.com/hongmengchen/skill-stats/releases/latest/download/skill-stats.exe">便携版</a> · <a href="https://github.com/hongmengchen/skill-stats/issues/new/choose">反馈问题</a> · <a href="CONTRIBUTING.md">参与贡献</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/preview-dark.png">
-  <img src="docs/preview.png" width="100%" alt="Skill Stats · 技能使用排行与逐次记录（示例数据）">
-</picture>
+![Skill Stats 使用排行与会话记录](docs/screenshot.png)
+
+*当前界面截图，展示隔离的示例数据。* · [品牌资产](docs/brand/README.md)
 
 ## 终端和脚本
 
