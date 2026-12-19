@@ -76,6 +76,9 @@ func parseOwnedRepository(input string) (string, error) {
 }
 
 func ownedBindingFile() (string, error) {
+	if os.Getenv("HMCK_V2_ROOT") != "" {
+		return profileFile("owned-repository.json")
+	}
 	file, err := settingsFile()
 	if err != nil {
 		return "", err

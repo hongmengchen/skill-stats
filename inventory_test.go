@@ -21,7 +21,7 @@ func isolatedInventory(t *testing.T) string {
 	for _, key := range []string{"HOME", "USERPROFILE"} {
 		t.Setenv(key, home)
 	}
-	for _, key := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME"} {
+	for _, key := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "HMCK_V2_ROOT"} {
 		t.Setenv(key, "")
 	}
 	return home
@@ -59,7 +59,7 @@ func linkDir(t *testing.T, target, link string) {
 	}
 	if runtime.GOOS == "windows" {
 		// Exercise Windows junctions without requiring Developer Mode.
-		cmd := exec.Command("pwsh", "-NoProfile", "-NonInteractive", "-Command", "New-Item -ItemType Junction -Path $env:DEMO_LINK -Target $env:DEMO_TARGET -ErrorAction Stop")
+		cmd := exec.Command("pwsh.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", "New-Item -ItemType Junction -Path $env:DEMO_LINK -Target $env:DEMO_TARGET -ErrorAction Stop")
 		cmd.Env = append(os.Environ(), "DEMO_LINK="+link, "DEMO_TARGET="+target)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("junction: %v %s", err, out)

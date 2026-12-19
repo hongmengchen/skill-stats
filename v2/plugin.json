@@ -1,0 +1,30 @@
+{
+  "id": "skill-stats",
+  "name": "Skill Stats",
+  "version": "2.0.0-beta.1",
+  "protocol": 2,
+  "engines": { "harnessDesk": "^2.0.0" },
+  "platforms": ["win32-x64"],
+  "entries": {
+    "gui": "ui/index.html",
+    "service": { "runtime": "native", "file": "stats-worker.exe" },
+    "cli": { "runtime": "node", "file": "cli.cjs" },
+    "tui": { "runtime": "node", "file": "cli.cjs", "args": ["tui"] }
+  },
+  "methods": [
+    "Scan", "CancelScan", "GetStats", "GetHistory", "LoadSettings", "SaveSettings",
+    "ResolveSession", "Preview", "CopyText", "Inventory", "InventoryPreview",
+    "InventoryDiff", "CancelInventory", "OwnedBinding", "BindOwnedRepository",
+    "RefreshOwnedRepository"
+  ],
+  "permissions": ["history", "filesystem", "copy"],
+  "projectScope": "directory",
+  "contributes": {
+    "label": "技能统计",
+    "background": false,
+    "events": ["project"],
+    "commands": ["tui", "help", "inventory"],
+    "provides": "skills",
+    "links": ["session"]
+  }
+}

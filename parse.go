@@ -34,6 +34,7 @@ type transcript struct {
 	usages                                   []Usage
 	skipped                                  int
 	named                                    bool
+	hasValidRow                              bool
 }
 
 var (
@@ -299,6 +300,9 @@ func parse(r io.Reader, agent, filename string) (transcript, error) {
 		line = bytes.TrimSpace(line)
 		if len(line) == 0 {
 			continue
+		}
+		if agent == codex && !t.hasValidRow && json.Valid(line) {
+			t.hasValidRow = true
 		}
 		switch agent {
 		case codex:

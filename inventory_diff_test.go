@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -174,11 +173,7 @@ func TestCompareFoldersNoLinks(t *testing.T) {
 				if runtime.GOOS != "windows" {
 					t.Skip("Windows junction")
 				}
-				cmd := exec.Command("cmd.exe", "/d", "/c", "mklink", "/J", "linked", `..\target`)
-				cmd.Dir = right
-				if err := cmd.Run(); err != nil {
-					t.Fatal(err)
-				}
+				linkDir(t, target, link)
 			} else if err := os.Symlink(target, link); err != nil {
 				t.Skipf("symlink unavailable: %v", err)
 			}

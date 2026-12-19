@@ -3,29 +3,31 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"regexp"
-	"time"
 )
 
 var validSession = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 
 type request struct {
-	ID     string
-	Method string
-	Args   []json.RawMessage
+	ID     string            `json:"id"`
+	Method string            `json:"method"`
+	Args   []json.RawMessage `json:"args"`
 }
 type response struct {
-	ID    string
-	Value any
-	Error string
+	ID    string `json:"id"`
+	Value any    `json:"value"`
+	Error string `json:"error,omitempty"`
 }
 
-func dispatch(t *Tracker, r request) (any, error) {
+func dispatch(ctx context.Context, t *Tracker, r request) (any, error) {
 	arg := func(i int, v any) error {
-		if i >= len(r.Args) {
+		if i >= len(r.Args) || string(r.Args[i]) == "null" {
 			return errors.New("missing argument")
 		}
 		return json.Unmarshal(r.Args[i], v)
@@ -34,6 +36,10 @@ func dispatch(t *Tracker, r request) (any, error) {
 	var f Filter
 	var p Preferences
 	switch r.Method {
+	case "$hello":
+		if len(r.Args) == 0 {
+			return map[string]any{"protocol": 2, "id": "skill-stats"}, nil
+		}
 	case "OwnedBinding":
 		if len(r.Args) == 0 {
 			return t.OwnedBinding()
@@ -48,7 +54,7 @@ func dispatch(t *Tracker, r request) (any, error) {
 		}
 	case "Inventory":
 		if len(r.Args) == 0 || len(r.Args) == 1 && arg(0, &a) == nil {
-			return t.Inventory(a), nil
+			return t.inventoryWithContext(ctx, a), nil
 		}
 	case "InventoryPreview":
 		if len(r.Args) == 1 && arg(0, &a) == nil {
@@ -58,51 +64,51 @@ func dispatch(t *Tracker, r request) (any, error) {
 		if len(r.Args) == 2 && arg(0, &a) == nil && arg(1, &b) == nil {
 			return t.InventoryDiff(a, b), nil
 		}
-	case "CancelInventory":
+	case "LoadSettings":
 		if len(r.Args) == 0 {
-			return t.CancelInventory(), nil
+			return t.LoadSettings("", "")
 		}
-	case "Scan", "LoadSettings":
-		if arg(0, &a) == nil && arg(1, &b) == nil {
-			if r.Method == "Scan" {
-				var c string
-				if len(r.Args) > 2 && arg(2, &c) != nil {
-					break
-				}
-				return t.Scan(a, b, c), nil
-			}
+		if len(r.Args) == 2 && arg(0, &a) == nil && arg(1, &b) == nil {
 			return t.LoadSettings(a, b)
 		}
+	case "Scan":
+		if (len(r.Args) == 2 || len(r.Args) == 3) && arg(0, &a) == nil && arg(1, &b) == nil {
+			var c string
+			if len(r.Args) == 3 && arg(2, &c) != nil {
+				break
+			}
+			return t.scan(ctx, a, b, c), nil
+		}
 	case "SaveSettings":
-		if arg(0, &p) == nil {
+		if len(r.Args) == 1 && arg(0, &p) == nil {
 			return nil, t.SaveSettings(p)
 		}
 	case "GetStats":
-		if arg(0, &f) == nil {
+		if len(r.Args) == 1 && arg(0, &f) == nil {
 			return t.GetStats(f), nil
 		}
 	case "ResolveSession":
 		var index int
-		if arg(0, &f) == nil && arg(1, &a) == nil && arg(2, &index) == nil {
+		if len(r.Args) == 3 && arg(0, &f) == nil && arg(1, &a) == nil && arg(2, &index) == nil {
 			rows := t.GetHistory(f, a)
 			if index >= 0 && index < len(rows) && validSession.MatchString(rows[index].session) {
 				return rows[index].session, nil
 			}
 		}
 	case "Preview":
-		if arg(0, &f) == nil && arg(1, &a) == nil {
+		if len(r.Args) == 2 && arg(0, &f) == nil && arg(1, &a) == nil {
 			return t.Preview(f, a), nil
 		}
 	case "GetHistory":
-		if arg(0, &f) == nil && arg(1, &a) == nil {
+		if len(r.Args) == 2 && arg(0, &f) == nil && arg(1, &a) == nil {
 			return t.GetHistory(f, a), nil
 		}
 	}
 	return nil, errors.New("invalid request")
 }
 
-func reply(t *Tracker, r request) response {
-	v, err := dispatch(t, r)
+func reply(ctx context.Context, t *Tracker, r request) response {
+	v, err := dispatch(ctx, t, r)
 	resp := response{ID: r.ID, Value: v}
 	if err != nil {
 		resp.Error = err.Error()
@@ -110,25 +116,41 @@ func reply(t *Tracker, r request) response {
 	return resp
 }
 
-func main() {
-	t := newTracker()
-	in, out := json.NewDecoder(os.Stdin), json.NewEncoder(os.Stdout)
+func main() { serve(newTracker(), os.Stdin, os.Stdout) }
+
+func serve(t *Tracker, input io.Reader, output io.Writer) {
+	out := json.NewEncoder(output)
 	requests := make(chan request)
+	stop := make(chan struct{})
+	defer close(stop)
 	go func() {
 		defer close(requests)
-		for {
+		in := bufio.NewScanner(input)
+		in.Buffer(make([]byte, 64<<10), 4<<20)
+		for in.Scan() {
 			var r request
-			if in.Decode(&r) != nil {
+			if json.Unmarshal(in.Bytes(), &r) != nil || r.ID == "" {
+				r = request{ID: r.ID}
+			}
+			select {
+			case requests <- r:
+			case <-stop:
 				return
 			}
-			requests <- r
 		}
 	}()
 
-	// Keep one writer and the original FIFO order, except that cancellation
-	// must be able to overtake requests waiting for the current inventory.
+	// Ordinary calls are FIFO. Register cancellation before launching a scan:
+	// even an immediately pipelined cancel applies only to this operation.
 	var pending []request
 	var active chan response
+	var cancel context.CancelFunc
+	var cancelMethod string
+	defer func() {
+		if cancel != nil {
+			cancel()
+		}
+	}()
 	for requests != nil || active != nil || len(pending) > 0 {
 		var r request
 		if active == nil && len(pending) > 0 {
@@ -136,7 +158,8 @@ func main() {
 		} else {
 			select {
 			case resp := <-active:
-				active = nil
+				cancel()
+				active, cancel, cancelMethod = nil, nil, ""
 				if out.Encode(resp) != nil {
 					return
 				}
@@ -149,30 +172,28 @@ func main() {
 				r = next
 			}
 		}
-		if active != nil && r.Method != "CancelInventory" {
+		if (r.Method == "CancelInventory" || r.Method == "CancelScan") && len(r.Args) == 0 {
+			matched := cancelMethod == r.Method
+			if matched {
+				cancel()
+			}
+			if out.Encode(response{ID: r.ID, Value: matched}) != nil {
+				return
+			}
+			continue
+		}
+		if active != nil {
 			pending = append(pending, r)
 			continue
 		}
-		if r.Method == "Inventory" {
+		if r.Method == "Inventory" || r.Method == "Scan" {
+			ctx, stopScan := context.WithCancel(context.Background())
+			cancel, cancelMethod = stopScan, "Cancel"+r.Method
 			active = make(chan response, 1)
-			go func(done chan response) { done <- reply(t, r) }(active)
+			go func(done chan response) { done <- reply(ctx, t, r) }(active)
 			continue
 		}
-		resp := reply(t, r)
-		// A pipelined cancel may arrive just before Inventory registers
-		// its cancel function. Never retry it against the next scan.
-		for active != nil && r.Method == "CancelInventory" && resp.Value == false {
-			select {
-			case result := <-active:
-				active = nil
-				if out.Encode(result) != nil {
-					return
-				}
-			case <-time.After(time.Millisecond):
-				resp = reply(t, r)
-			}
-		}
-		if out.Encode(resp) != nil {
+		if out.Encode(reply(context.Background(), t, r)) != nil {
 			return
 		}
 	}

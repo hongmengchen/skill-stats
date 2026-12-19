@@ -25,12 +25,13 @@ exports.start=async ({handle,terminal})=>{
   createInterface({input:worker.stdout}).on('error',stop).on('line',line=>{
     let reply
     try{reply=JSON.parse(line)}catch{return stop()}
-    const {ID,Value,Error:message}=reply||{}
-    const job=calls.get(ID)
+    // Keep the v1 Node adapter usable with either worker generation.
+    const {id=reply?.ID,value=reply?.Value,error=reply?.Error}=reply||{}
+    const job=calls.get(id)
     if(!job)return
-    calls.delete(ID)
-    if(message) job.reject(new Error(message))
-    else job.resolve(Value)
+    calls.delete(id)
+    if(error) job.reject(new Error(error))
+    else job.resolve(value)
   })
   handle('CopyText',(native,text)=>{
     if(typeof text!=='string'||Buffer.byteLength(text,'utf8')>1024*1024)throw Error('复制内容无效或过大')

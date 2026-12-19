@@ -1,7 +1,7 @@
 package main
 
 import (
-	"database/sql"
+	"context"
 	"io"
 	"io/fs"
 	"os"
@@ -16,26 +16,13 @@ import (
 
 // Decode directly into the ordinary JSONL parser. Only complete, successful
 // reads enter the cache, so the next scan retries broken or rotating files.
-func parseFile(file, agent string, info fs.FileInfo) (*transcript, error) {
-	return parseFileWithDigest(file, agent, info, nil)
-}
-
-func parseFileWithDigest(file, agent string, info fs.FileInfo, digest io.Writer) (*transcript, error) {
-	f, err := os.Open(file)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	var input io.Reader = f
-	if digest != nil {
-		input = io.TeeReader(input, digest)
-	}
+func parseFile(ctx context.Context, input io.Reader, file, agent string, size int64) (*transcript, error) {
 	logical := file
 	if agent == codex && strings.HasSuffix(strings.ToLower(file), ".jsonl.zst") {
-		if info.Size() == 0 {
+		if size == 0 {
 			return nil, io.ErrUnexpectedEOF
 		}
-		stream, err := zstd.NewReader(input, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(128<<20), zstd.WithDecoderLowmem(true))
+		stream, err := zstd.NewReader(scanReader{ctx, input}, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(128<<20), zstd.WithDecoderLowmem(true))
 		if err != nil {
 			return nil, err
 		}
@@ -43,36 +30,33 @@ func parseFileWithDigest(file, agent string, info fs.FileInfo, digest io.Writer)
 		input = stream
 		logical = file[:len(file)-4]
 	}
-	data, err := parse(input, agent, logical)
+	data, err := parse(scanReader{ctx, input}, agent, logical)
 	if err != nil {
 		return nil, err
-	}
-	after, err := os.Stat(file)
-	if err != nil || !os.SameFile(info, after) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
-		return nil, io.ErrUnexpectedEOF
 	}
 	return &data, nil
 }
 
 type cachedFile struct {
-	size     int64
-	modified time.Time
+	revision fileRevision
 	data     *transcript
 }
 
 type Tracker struct {
-	indexPath string
-	inventory inventoryState
-	scanMu    sync.Mutex
-	cache     map[string]*cachedFile
-	mu        sync.RWMutex
-	records   []Usage
-	homes     map[string]string
+	indexPath  string
+	indexSmall bool
+	inventory  inventoryState
+	scanMu     sync.Mutex
+	cache      map[string]*cachedFile
+	mu         sync.RWMutex
+	records    []Usage
+	homes      map[string]string
 }
 
 type ScanReport struct {
 	Sessions, Skipped, Failed int
 	Missing                   []string
+	Cancelled                 bool `json:",omitempty"`
 }
 
 func agentHomes(customCodex, customClaude, gemini string) map[string]string {
@@ -100,15 +84,30 @@ func agentHomes(customCodex, customClaude, gemini string) map[string]string {
 }
 
 func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
+	return t.scan(context.Background(), customCodex, customClaude, gemini)
+}
+
+func (t *Tracker) scan(ctx context.Context, customCodex, customClaude, gemini string) ScanReport {
 	t.scanMu.Lock()
 	defer t.scanMu.Unlock()
 	report := ScanReport{Missing: []string{}}
 	// Do not create a cache on a read-only or empty inventory scan.
-	open := sync.OnceValue(func() *sql.DB { return openIndex(t.indexPath) })
-	var db *sql.DB
+	var batch *indexBatch
+	open := sync.OnceFunc(func() {
+		if t.indexSmall {
+			// A long-running worker may outlive a replaced profile directory.
+			if file, err := profileFile("scan-v2.sqlite"); err != nil || file != t.indexPath {
+				return
+			}
+		}
+		if db := openIndex(t.indexPath); db != nil {
+			batch = &indexBatch{db: db}
+		}
+	})
 	defer func() {
-		if db != nil {
-			db.Close()
+		if batch != nil {
+			batch.flush()
+			batch.db.Close()
 		}
 	}()
 	next := make(map[string]*cachedFile)
@@ -123,7 +122,10 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 		dirs[antigravity] = append(dirs[antigravity], filepath.Join(homes[antigravity], name, "brain"))
 	}
 	for _, agent := range []string{codex, claude, antigravity} {
-		index := sessionIndex(agent, homes[agent])
+		if ctx.Err() != nil {
+			return ScanReport{Cancelled: true}
+		}
+		index := sessionIndex(ctx, agent, homes[agent])
 		// Parse independently, then merge in walk order for ties and archived copies.
 		var files []string
 		var workers sync.WaitGroup
@@ -131,6 +133,9 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 		present := false
 		for _, root := range dirs[agent] {
 			filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+				if ctx.Err() != nil {
+					return filepath.SkipAll
+				}
 				if err != nil {
 					if file != root || !os.IsNotExist(err) {
 						report.Failed++
@@ -162,24 +167,26 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 				}
 				key := agent + "/" + file
 				files = append(files, key)
-				entry := t.cache[key]
-				if entry == nil || entry.size != info.Size() || !entry.modified.Equal(info.ModTime()) {
-					entry = &cachedFile{size: info.Size(), modified: info.ModTime()}
-					if db == nil && (compressed || info.Size() >= 128<<10) {
-						db = open()
-					}
-					indexDB := db
-					slots <- struct{}{}
-					workers.Go(func() {
-						defer func() { <-slots }()
-						entry.data, _ = loadIndexed(indexDB, file, agent, info)
-					})
+				var index *indexBatch
+				if compressed || info.Size() >= 128<<10 || t.indexSmall && info.Size() > 0 {
+					open()
+					index = batch
 				}
+				entry := &cachedFile{}
 				next[key] = entry
+				previous := t.cache[key]
+				slots <- struct{}{}
+				workers.Go(func() {
+					defer func() { <-slots }()
+					*entry, _ = loadLog(ctx, index, file, agent, previous)
+				})
 				return nil
 			})
 		}
 		workers.Wait()
+		if ctx.Err() != nil {
+			return ScanReport{Cancelled: true}
+		}
 		for _, key := range files {
 			entry := next[key]
 			if entry.data == nil {
@@ -189,9 +196,16 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 			}
 			// During rotation prefer the active raw sibling; a broken raw file
 			// must not hide a readable compressed copy. Still count decode failures.
-			if agent == codex && strings.HasSuffix(strings.ToLower(key), ".jsonl.zst") {
-				if raw := next[key[:len(key)-4]]; raw != nil && raw.data != nil {
-					continue
+			if agent == codex {
+				if strings.HasSuffix(strings.ToLower(key), ".jsonl.zst") {
+					if raw := next[key[:len(key)-4]]; raw != nil && raw.data != nil && raw.data.hasValidRow {
+						continue
+					}
+				} else if !entry.data.hasValidRow {
+					if packed := next[key+".zst"]; packed != nil && packed.data != nil {
+						report.Skipped += entry.data.skipped
+						continue
+					}
 				}
 			}
 			sessions[agent+"/"+entry.data.session] = true
@@ -213,7 +227,6 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 			report.Missing = append(report.Missing, agent)
 		}
 	}
-	t.cache = next
 	report.Sessions = len(sessions)
 	sort.SliceStable(records, func(i, j int) bool { return records[i].At.Before(records[j].At) })
 	seen := map[[3]string]bool{}
@@ -231,6 +244,10 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 			unique = append(unique, r)
 		}
 	}
+	if ctx.Err() != nil {
+		return ScanReport{Cancelled: true}
+	}
+	t.cache = next
 	t.mu.Lock()
 	t.records = unique
 	t.homes = homes

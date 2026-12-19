@@ -158,6 +158,7 @@ func TestOwnedArchiveHTTPAndRedirects(t *testing.T) {
 }
 
 func TestOwnedBindingIndependentFromSettings(t *testing.T) {
+	t.Setenv("HMCK_V2_ROOT", "")
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	t.Setenv("USERPROFILE", dir)

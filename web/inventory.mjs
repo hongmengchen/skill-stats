@@ -127,7 +127,7 @@ export function createInventory({$, invoke, node, stamp, number, preview, update
     }
   }
 
-  $("cancel-scan").onclick = async () => {
+  async function cancel() {
     const id = request;
     $("cancel-scan").disabled = true;
     message("正在取消扫描…");
@@ -140,7 +140,7 @@ export function createInventory({$, invoke, node, stamp, number, preview, update
         $("cancel-scan").disabled = false;
       }
     }
-  };
+  }
 
   function invalidate() {
     report = null;
@@ -372,5 +372,5 @@ export function createInventory({$, invoke, node, stamp, number, preview, update
       if (id === pane.requestID) pane.textContent = "读取失败，请检查文件权限。";
     }
   }
-  return {open, invalidate, message, locate:reset, get busy() { return busy; }};
+  return {open, cancel, invalidate, message, locate:reset, get busy() { return busy; }};
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"net/url"
@@ -55,7 +56,7 @@ func workspace(uris string) string {
 }
 
 // Indexes are optional. A missing, locked or newer schema must not block log scanning.
-func sessionIndex(agent, home string) map[string]sessionMeta {
+func sessionIndex(ctx context.Context, agent, home string) map[string]sessionMeta {
 	index := map[string]sessionMeta{}
 	query := func(file, statement string) bool {
 		file, err := filepath.Abs(file)
@@ -75,7 +76,7 @@ func sessionIndex(agent, home string) map[string]sessionMeta {
 			return false
 		}
 		defer db.Close()
-		rows, err := db.Query(statement)
+		rows, err := db.QueryContext(ctx, statement)
 		if err != nil {
 			return false
 		}
@@ -106,7 +107,7 @@ func sessionIndex(agent, home string) map[string]sessionMeta {
 		if f, err := os.Open(filepath.Join(home, "session_index.jsonl")); err == nil {
 			defer f.Close()
 			s := bufio.NewScanner(f)
-			for s.Scan() {
+			for ctx.Err() == nil && s.Scan() {
 				var r struct {
 					ID   string
 					Name string `json:"thread_name"`

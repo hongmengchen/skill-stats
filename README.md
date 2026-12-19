@@ -100,7 +100,12 @@ TUI 用方向键选择、Enter 查看、Esc 返回、q 退出。普通命令不�
 
 ## 隐私
 
-应用在本机解析会话，不上传日志，不安装 Agent 钩子。手动检查或下载更新时会访问 GitHub；绑定公开仓库、刷新「我的技能」，或在已绑定仓库后首次打开该视图时，也会向 GitHub 读取仓库快照，不上传本机会话。仓库绑定和自定义目录保存在 `~/.config/hmck/skill-stats/`，与插件共享。请先启动新版独立应用导入旧版 WebView 目录，已有新设置优先。插件包包含同一套 web 页面与 Go 统计进程，通过标准输入输出传输 JSON。桌面版和 HD 插件会把压缩日志以及至少 128 KiB 日志的解析结果缓存在系统用户缓存目录下的 `hmck/skill-stats/scan-v1.sqlite`。其中包含路径、技能记录和会话标题（可能取自首条消息的短摘要），不保存完整会话。重新打开时校验文件内容摘要，缓存不可用时直接解析。打开索引时清除写入已超过 30 天的记录。设置环境变量 `HMCK_DISABLE_STATS_INDEX=1` 可禁用缓存，已有缓存可在关闭应用后手动移除。命令行查询不写入此索引。预览查询还会显示本机路径和技能文件内容，请谨慎分享截图和 CLI 输出。截图使用合成数据。
+应用在本机解析会话，不上传日志，不安装 Agent 钩子。手动检查或下载更新时会访问 GitHub。绑定公开仓库、刷新「我的技能」，或在已绑定仓库后首次打开该视图时，也会向 GitHub 读取仓库快照。
+
+- 默认情况下，Wails 桌面版和 v1 插件共享 `~/.config/hmck/skill-stats/` 下的仓库绑定和自定义目录。独立应用首次启动可导入旧版 WebView 目录，已有设置优先。压缩日志和至少 128 KiB 的日志使用系统用户缓存目录下的 `hmck/skill-stats/scan-v1.sqlite`。
+- 设置 `HMCK_V2_ROOT` 为本机绝对路径后，设置、仓库绑定和 `scan-v2.sqlite` 仅保存在该目录的 `skill-stats/` 下。此模式不导入旧配置，非空小日志也会建立索引。数据源仍取自设置、Agent 环境变量或默认日志目录。
+
+索引包含路径、技能记录和会话标题（可能取自首条消息的短摘要），不保存完整会话。重新扫描时核对文件身份、大小、写入时间和变更时间。无法获取可靠变更信息时回退到内容摘要校验，缓存不可用时直接解析。打开索引时清除写入已超过 30 天的记录。设置环境变量 `HMCK_DISABLE_STATS_INDEX=1` 可禁用磁盘索引，已有缓存可在关闭应用后手动移除。命令行查询不写入索引。预览查询还会显示本机路径和技能文件内容，请谨慎分享截图和 CLI 输出。截图使用合成数据。
 
 Agent 图标仅用于识别数据源。Codex 图标来自 OpenAI.Codex Windows 包，另两个来自 [Claude](https://claude.com/icon.png) 和 [Google Antigravity](https://antigravity.google/assets/image/antigravity-logo.png)。标识归各自权利人所有，不适用本项目的 MIT 许可。
 
@@ -110,6 +115,7 @@ Agent 图标仅用于识别数据源。Codex 图标来自 OpenAI.Codex Windows �
 
 ```powershell
 go test ./...
+go test -tags plugin ./...
 go vet ./...
 go build -tags plugin -trimpath -ldflags="-s -w" -o stats-worker.exe .
 node --test tests/ranking.test.mjs tests/inventory.test.cjs
@@ -120,6 +126,8 @@ go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stat
 桌面窗口使用 [Wails](https://wails.io/)。安装包使用 NSIS 构建。
 
 CLI 和插件测试默认使用同目录的 worker。构建到其他位置时，可用 `SKILL_STATS_WORKER` 指定本机可信的构建产物。详见[技能库验收报告](docs/inventory-acceptance.md)。
+
+v2 使用 `v2/plugin.json` 作为包根目录的清单，把 `web/` 复制为 `ui/`。GUI 经宿主直接调用 `stats-worker.exe`，更新操作由宿主处理。CLI 和 TUI 仍需要 `cli.cjs`、`backend.cjs`、`runtime/terminal.cjs` 和同一份 worker。已安装 Playwright 和 Chromium 时，执行 `node tests/ui-v2.cjs` 可在临时目录验证这套布局、真实 worker 和模拟宿主下的页面交互。
 
 发布新版本时，同步更新 `plugin.json`、`update.go` 和 `installer.nsi` 的版本号。
 

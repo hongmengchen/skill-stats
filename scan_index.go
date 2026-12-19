@@ -1,20 +1,26 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
+	"sync"
 	"time"
 )
 
 // Cached metadata includes local paths and short session titles, which can be
 // derived from the first user message. Never store full transcripts or tool output.
 // Bump the format whenever extraction semantics change. No cache is authoritative.
-const scanFormat = 1
+const scanFormat = 2
+
+type fileRevision struct {
+	Volume, ID                       uint64
+	Created, Changed, Modified, Size int64
+}
 
 type indexedUsage struct {
 	Skill, Project, Source, File, Directory, Session, Turn, Evidence string
@@ -22,14 +28,24 @@ type indexedUsage struct {
 }
 type indexedLog struct {
 	Format         int
+	Revision       fileRevision
 	Session, Title string
 	Skipped        int
+	HasValidRow    bool
 	Rows           []indexedUsage
 }
 
 func newTracker() *Tracker {
 	t := &Tracker{}
-	if root, err := os.UserCacheDir(); err == nil && os.Getenv("HMCK_DISABLE_STATS_INDEX") != "1" {
+	if os.Getenv("HMCK_DISABLE_STATS_INDEX") == "1" {
+		return t
+	}
+	if os.Getenv("HMCK_V2_ROOT") != "" {
+		if file, err := profileFile("scan-v2.sqlite"); err == nil {
+			t.indexPath = file
+			t.indexSmall = true
+		}
+	} else if root, err := os.UserCacheDir(); err == nil {
 		t.indexPath = filepath.Join(root, "hmck", "skill-stats", "scan-v1.sqlite")
 	}
 	return t
@@ -55,61 +71,153 @@ func openIndex(file string) *sql.DB {
 	return db
 }
 
-func loadIndexed(db *sql.DB, file, agent string, info os.FileInfo) (*transcript, bool) {
-	if db == nil || (info.Size() < 128<<10 && !strings.HasSuffix(strings.ToLower(file), ".zst")) {
-		t, _ := parseFile(file, agent, info)
-		return t, false
-	}
-	key := sha256.Sum256([]byte(agent + "/" + file))
-	// Only hash a file ahead of parsing when a cache hit is possible.
-	// Always bind a fresh entry to the bytes consumed by the parser itself.
-	var exists int
-	if db.QueryRow("SELECT 1 FROM scans WHERE key=?", key[:]).Scan(&exists) == nil {
-		if t, ok := readIndex(db, key[:], file, agent, info); ok {
-			return t, true
-		}
-	}
-	h := sha256.New()
-	t, err := parseFileWithDigest(file, agent, info, h)
-	if err != nil {
-		return nil, false
-	}
-	digest := h.Sum(nil)
-	entry := indexedLog{Format: scanFormat, Session: t.session, Title: t.title, Skipped: t.skipped}
-	for _, r := range t.usages {
-		entry.Rows = append(entry.Rows, indexedUsage{r.Skill, r.Project, r.Source, r.file, r.directory, r.session, r.turn, r.evidence, r.At})
-	}
-	if b, err := json.Marshal(entry); err == nil && len(b) <= 8<<20 {
-		_, _ = db.Exec("INSERT OR REPLACE INTO scans(key,digest,parsed,updated) VALUES (?,?,?,?)", key[:], digest, b, time.Now().Unix())
-	}
-	return t, false
+// Batch only the writes, without holding a SQLite transaction while walking
+// directories or decoding logs. Failure to save does not affect the scan.
+type indexBatch struct {
+	db    *sql.DB
+	mu    sync.Mutex
+	rows  []indexRow
+	bytes int
 }
 
-func readIndex(db *sql.DB, key []byte, file, agent string, info os.FileInfo) (*transcript, bool) {
-	f, err := os.Open(file)
+type indexRow struct {
+	key            [32]byte
+	digest, parsed []byte
+}
+
+func (b *indexBatch) add(row indexRow) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.rows = append(b.rows, row)
+	b.bytes += len(row.parsed)
+	if len(b.rows) >= 100 || b.bytes >= 8<<20 {
+		b.flush()
+	}
+}
+
+// Called under mu or after all workers have finished.
+func (b *indexBatch) flush() {
+	if len(b.rows) == 0 {
+		return
+	}
+	rows := b.rows
+	b.rows, b.bytes = nil, 0
+	tx, err := b.db.Begin()
 	if err != nil {
-		return nil, false
+		return
 	}
-	h := sha256.New()
-	n, err := io.Copy(h, f)
-	f.Close()
-	if err != nil || n != info.Size() {
-		return nil, false
+	defer tx.Rollback()
+	stmt, err := tx.Prepare("INSERT OR REPLACE INTO scans(key,digest,parsed,updated) VALUES (?,?,?,?)")
+	if err != nil {
+		return
 	}
-	after, err := os.Stat(file)
-	if err != nil || !os.SameFile(info, after) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
-		return nil, false
+	defer stmt.Close()
+	now := time.Now().Unix()
+	for i := range rows {
+		r := &rows[i]
+		if _, err := stmt.Exec(r.key[:], r.digest, r.parsed, now); err != nil {
+			return
+		}
 	}
-	digest := h.Sum(nil)
+	_ = tx.Commit()
+}
+
+func readIndex(db *sql.DB, key []byte, rev fileRevision, digest []byte, agent string) *transcript {
 	var raw []byte
 	var entry indexedLog
-	err = db.QueryRow("SELECT parsed FROM scans WHERE key=? AND digest=? AND length(parsed)<=?", key, digest, 8<<20).Scan(&raw)
-	if err == nil && json.Unmarshal(raw, &entry) == nil && entry.Format == scanFormat {
-		t := &transcript{session: entry.Session, title: entry.Title, skipped: entry.Skipped}
-		for _, r := range entry.Rows {
-			t.usages = append(t.usages, Usage{Skill: r.Skill, Agent: agent, Project: r.Project, Source: r.Source, file: r.File, directory: r.Directory, session: r.Session, turn: r.Turn, evidence: r.Evidence, At: r.At.Local()})
-		}
-		return t, true
+	query := "SELECT parsed FROM scans WHERE key=? AND length(parsed)<=?"
+	args := []any{key, 8 << 20}
+	if rev == (fileRevision{}) {
+		query += " AND digest=?"
+		args = append(args, digest)
 	}
-	return nil, false
+	err := db.QueryRow(query, args...).Scan(&raw)
+	if err != nil || json.Unmarshal(raw, &entry) != nil || entry.Format != scanFormat || entry.Revision != rev {
+		return nil
+	}
+	t := &transcript{session: entry.Session, title: entry.Title, skipped: entry.Skipped, hasValidRow: entry.HasValidRow}
+	for _, r := range entry.Rows {
+		t.usages = append(t.usages, Usage{Skill: r.Skill, Agent: agent, Project: r.Project, Source: r.Source, file: r.File, directory: r.Directory, session: r.Session, turn: r.Turn, evidence: r.Evidence, At: r.At.Local()})
+	}
+	return t
+}
+
+type scanReader struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r scanReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
+}
+
+// Use the same handle for revision checks and parsing. Never cache a partial
+// read or trust a path that was replaced while the handle was open.
+func loadLog(ctx context.Context, index *indexBatch, file, agent string, previous *cachedFile) (cachedFile, bool) {
+	if ctx.Err() != nil {
+		return cachedFile{}, false
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return cachedFile{}, false
+	}
+	defer f.Close()
+	before, err := f.Stat()
+	if err != nil || !before.Mode().IsRegular() {
+		return cachedFile{}, false
+	}
+	rev := revision(f, before)
+	entry := cachedFile{revision: rev}
+	key := sha256.Sum256([]byte(agent + "/" + file))
+	if previous != nil && rev != (fileRevision{}) && previous.revision == rev {
+		entry.data = previous.data
+	} else if index != nil {
+		var digest []byte
+		if rev == (fileRevision{}) {
+			h := sha256.New()
+			if _, err := io.Copy(h, scanReader{ctx, f}); err != nil {
+				return cachedFile{}, false
+			}
+			if _, err = f.Seek(0, io.SeekStart); err != nil {
+				return cachedFile{}, false
+			}
+			digest = h.Sum(nil)
+		}
+		entry.data = readIndex(index.db, key[:], rev, digest, agent)
+	}
+	hit := entry.data != nil
+	var digest []byte
+	if !hit {
+		var src io.Reader = f
+		h := sha256.New()
+		if index != nil {
+			src = io.TeeReader(f, h)
+		}
+		entry.data, err = parseFile(ctx, src, file, agent, before.Size())
+		if err != nil {
+			return cachedFile{}, false
+		}
+		if index != nil {
+			digest = h.Sum(nil)
+		}
+	}
+	after, err := os.Lstat(file)
+	if err != nil || !after.Mode().IsRegular() || !os.SameFile(before, after) || before.Size() != after.Size() ||
+		!before.ModTime().Equal(after.ModTime()) || revision(f, after) != rev || ctx.Err() != nil {
+		return cachedFile{}, false
+	}
+	if !hit && index != nil {
+		t := entry.data
+		value := indexedLog{Format: scanFormat, Revision: rev, Session: t.session, Title: t.title, Skipped: t.skipped, HasValidRow: t.hasValidRow}
+		for _, r := range t.usages {
+			value.Rows = append(value.Rows, indexedUsage{r.Skill, r.Project, r.Source, r.file, r.directory, r.session, r.turn, r.evidence, r.At})
+		}
+		if raw, err := json.Marshal(value); err == nil && len(raw) <= 8<<20 {
+			index.add(indexRow{key, digest, raw})
+		}
+	}
+	return entry, hit
 }

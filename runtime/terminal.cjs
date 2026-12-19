@@ -117,7 +117,9 @@ async function main(root,adapter){
    }
  }else{
    if(o.issues)usage('--issues requires inventory')
-   if(o.project)o.project=require("node:fs").realpathSync.native(path.resolve(o.project))
+   // Skill logs preserve the original cwd (including Windows short paths).
+   // This is a read-only filter and must agree with the desktop query.
+   if(o.project)o.project=manifest.protocol===2 ? path.resolve(o.project) : require("node:fs").realpathSync.native(path.resolve(o.project))
  }
  if(cmd==='tui'&&(o.json||!input.isTTY||!output.isTTY))usage('tui requires an interactive terminal')
  if(['sync','add'].includes(cmd)&&(!o.yes||!o.project))usage('同步需要明确指定 --project PATH --yes')

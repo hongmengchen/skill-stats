@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+if (require('./plugin.json').protocol === 2) {
+ process.env.HMCK_V2_ROOT ||= require('node:path').join(require('node:os').homedir(),'.config','hmck','v2')
+}
 const {run,usage}=require('./runtime/terminal.cjs')
 const {createHash}=require('node:crypto')
 

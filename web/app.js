@@ -1,18 +1,33 @@
-const {Call} = window.desk ? {} : await import("/wails/runtime.js");
 import {sortRanks} from './ranking.mjs';
 import {createInventory, isRoot} from './inventory.mjs';
 import {createOwned} from './owned.mjs';
 
 const $ = id => document.getElementById(id);
-const invoke = window.desk?.invoke || ((method, ...args) => Call.ByName("main.Tracker." + method, ...args));
+const tauri = !!window.__TAURI_INTERNALS__;
+const desktop = tauri || !window.desk;
+const {Call} = tauri || window.desk ? {} : await import("/wails/runtime.js");
+async function invoke(method, ...args) {
+  if (Call) return Call.ByName("main.Tracker." + method, ...args);
+  if (tauri && method === "CopyText") {
+    const [text] = args;
+    if (typeof text !== "string" || new TextEncoder().encode(text).length > 1024 * 1024) throw Error("复制内容无效或过大");
+    // WebView clipboard writes are user gestures. The Go service has no clipboard access.
+    return navigator.clipboard.writeText(text);
+  }
+  if (!window.desk?.invoke) throw Error("宿主服务未就绪，请刷新。");
+  return window.desk.invoke(method, ...args);
+}
 let prefs;
 async function load() {
-  prefs = await invoke("LoadSettings",localStorage.getItem("cx")||"",localStorage.getItem("cc")||"");
-  if (!window.desk) document.documentElement.dataset.theme=prefs.Theme;
+  const paths = tauri ? ["", ""] : ["cx","cc"].map(key => localStorage.getItem(key) || "");
+  prefs = await invoke("LoadSettings", ...paths);
+  if (desktop) document.documentElement.dataset.theme=prefs.Theme || "system";
 }
-if (window.desk) {
+if (!desktop) {
   document.querySelector(".updates").hidden = true;
   $("theme").parentElement.hidden=true;
+} else if (tauri) {
+  $("updateStatus").textContent = "由宿主检查更新并显示版本说明。";
 }
 const number = n => n.toLocaleString("zh-CN");
 function day(date) {
@@ -35,7 +50,6 @@ let grouped = true;
 let agent = "", selected = "", ranks = [], filter;
 let reports = "", generation = 0, historyID = 0;
 let standaloneSessions = false;
-if (!window.desk) standaloneSessions = await invoke('SessionsAvailable').catch(() => false);
 function notice(message) {
   $("notice").textContent = message;
   $("notice").hidden = !message;
@@ -183,13 +197,28 @@ async function showDetail(rank, button) {
   } catch (err) { if (id === historyID) { $("span").textContent="读取失败"; error(err); } }
 }
 
-let scanning = false;
+let scanning = false, readingLogs = false;
 const inventory = createInventory({$, invoke, node, stamp, number, preview, updateControls});
 const owned = createOwned({$, invoke, node, stamp, renderMarkdown, updateControls});
 function updateControls() {
   $("refresh").disabled = $("settings").disabled = scanning || inventory.busy || owned.busy;
-  $("cancel-scan").hidden = !inventory.busy;
+  $("cancel-scan").hidden = !inventory.busy && !readingLogs;
 }
+$("cancel-scan").onclick = async () => {
+  if (inventory.busy) return inventory.cancel();
+  if (!readingLogs) return;
+  const request = readingLogs;
+  $("cancel-scan").disabled = true;
+  $("status").textContent = "正在取消扫描…";
+  try {
+    const cancelled = await invoke("CancelScan");
+    if (!cancelled && request === readingLogs) $("status").textContent = "正在等待扫描结果…";
+  } catch {
+    if (request !== readingLogs) return;
+    $("status").textContent = "取消失败，请重试或等待扫描结束。";
+    $("cancel-scan").disabled = false;
+  }
+};
 function showPage(page, name) {
   for (const id of ["usage", "inventory", "owned"]) {
     $(id).hidden = id !== page;
@@ -214,9 +243,22 @@ async function scan() {
   inventory.invalidate();
   $("status").textContent = "正在扫描本地会话…";
   try {
-    if (!window.desk) standaloneSessions = await invoke('SessionsAvailable').catch(() => false);
+    if (Call) standaloneSessions = await invoke('SessionsAvailable').catch(() => false);
     await load();
+    if (tauri) {
+      readingLogs = Symbol();
+      $("cancel-scan").disabled = false;
+      updateControls();
+    }
     const report = await invoke("Scan",prefs.Codex,prefs.Claude,prefs.Antigravity||"");
+    readingLogs = false;
+    updateControls();
+    if (report.Cancelled) {
+      $("status").textContent = "扫描已取消";
+      notice("已保留上次完成的统计，点击刷新可重新扫描。");
+      if (!ranks.length) $("blank").textContent = "点击刷新重新扫描";
+      return;
+    }
     const messages = (report.Missing || []).map(name => name + " 未找到日志目录");
     if (report.Failed) messages.push(report.Failed + " 个文件或目录读取失败（可能包含损坏的压缩日志），刷新可重试");
     if (report.Skipped) messages.push("跳过 " + report.Skipped + " 条异常记录");
@@ -228,6 +270,7 @@ async function scan() {
     $("blank").textContent = "请检查数据目录";
     notice("本地记录或设置读取失败，请检查配置格式和目录权限后刷新。");
   } finally {
+    readingLogs = false;
     scanning = false;
     updateControls();
     if (!$("inventory").hidden) inventory.open();
@@ -265,9 +308,15 @@ $("check").onclick = async () => {
   const status = $("updateStatus");
   button.disabled = true;
   try {
-    if (available) {
+    if (available || tauri) {
       if (Object.entries(fields).some(([id,key]) => $(id).value.trim() !== (prefs[key] || (id === "theme" ? "system" : "")))) {
         status.textContent = "数据目录有未保存的修改，请先保存或取消修改再更新。";
+        return;
+      }
+      if (tauri) {
+        status.textContent = "正在请求宿主检查更新…";
+        const result = await invoke("$update");
+        status.textContent = (typeof result === "string" ? result : result?.message) || "已交由宿主处理更新。";
         return;
       }
       installing = true;
@@ -308,7 +357,7 @@ $("settings").onclick = async () => {
   }
   for (const [id,key] of Object.entries(fields)) $(id).value = prefs[key] || (id === "theme" ? "system" : "");
   $("settings-error").hidden = true;
-  if (!window.desk) updater("Version").then(v => $("version").textContent = v).catch(error);
+  if (Call) updater("Version").then(v => $("version").textContent = v).catch(error);
   $("config").showModal();
 };
 $("cancel").onclick = () => $("config").close();
@@ -353,12 +402,12 @@ function resize(n){
   const percent=Math.max(34,Math.min(58,n));
   grip.setAttribute("aria-valuenow", Math.round(percent));
   panels.style.setProperty("--split",percent+"%");
-  localStorage.setItem("skillSplit",percent);
+  if (!tauri) localStorage.setItem("skillSplit",percent);
 }
-resize(+localStorage.getItem("skillSplit")||42);
+resize(tauri ? 42 : +localStorage.getItem("skillSplit")||42);
 grip.onpointerdown=e=>grip.setPointerCapture(e.pointerId);
 grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId))resize(100*(e.clientX-panels.getBoundingClientRect().left)/panels.clientWidth)};
-grip.onkeydown=e=>{if(["ArrowLeft","ArrowRight"].includes(e.key))resize(+localStorage.getItem("skillSplit")+(e.key==="ArrowLeft"?-2:2))};
+grip.onkeydown=e=>{if(["ArrowLeft","ArrowRight"].includes(e.key))resize(+grip.getAttribute("aria-valuenow")+(e.key==="ArrowLeft"?-2:2))};
 
 $("project").oninput=update;
 window.desk?.on?.("project",ctx=>{

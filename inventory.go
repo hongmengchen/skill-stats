@@ -21,12 +21,16 @@ type inventoryState struct {
 
 // One active scan per Tracker. A superseded scan may never replace the ID map.
 func (t *Tracker) Inventory(project string) InventoryReport {
+	return t.inventoryWithContext(context.Background(), project)
+}
+
+func (t *Tracker) inventoryWithContext(parent context.Context, project string) InventoryReport {
 	state := &t.inventory
 	state.Lock()
 	if state.cancel != nil {
 		state.cancel()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	defer cancel()
 	state.seq++
 	seq := state.seq
