@@ -61,6 +61,31 @@ func loadIndexed(db *sql.DB, file, agent string, info os.FileInfo) (*transcript,
 		return t, false
 	}
 	key := sha256.Sum256([]byte(agent + "/" + file))
+	// Only hash a file ahead of parsing when a cache hit is possible.
+	// Always bind a fresh entry to the bytes consumed by the parser itself.
+	var exists int
+	if db.QueryRow("SELECT 1 FROM scans WHERE key=?", key[:]).Scan(&exists) == nil {
+		if t, ok := readIndex(db, key[:], file, agent, info); ok {
+			return t, true
+		}
+	}
+	h := sha256.New()
+	t, err := parseFileWithDigest(file, agent, info, h)
+	if err != nil {
+		return nil, false
+	}
+	digest := h.Sum(nil)
+	entry := indexedLog{Format: scanFormat, Session: t.session, Title: t.title, Skipped: t.skipped}
+	for _, r := range t.usages {
+		entry.Rows = append(entry.Rows, indexedUsage{r.Skill, r.Project, r.Source, r.file, r.directory, r.session, r.turn, r.evidence, r.At})
+	}
+	if b, err := json.Marshal(entry); err == nil && len(b) <= 8<<20 {
+		_, _ = db.Exec("INSERT OR REPLACE INTO scans(key,digest,parsed,updated) VALUES (?,?,?,?)", key[:], digest, b, time.Now().Unix())
+	}
+	return t, false
+}
+
+func readIndex(db *sql.DB, key []byte, file, agent string, info os.FileInfo) (*transcript, bool) {
 	f, err := os.Open(file)
 	if err != nil {
 		return nil, false
@@ -78,7 +103,7 @@ func loadIndexed(db *sql.DB, file, agent string, info os.FileInfo) (*transcript,
 	digest := h.Sum(nil)
 	var raw []byte
 	var entry indexedLog
-	err = db.QueryRow("SELECT parsed FROM scans WHERE key=? AND digest=? AND length(parsed)<=?", key[:], digest, 8<<20).Scan(&raw)
+	err = db.QueryRow("SELECT parsed FROM scans WHERE key=? AND digest=? AND length(parsed)<=?", key, digest, 8<<20).Scan(&raw)
 	if err == nil && json.Unmarshal(raw, &entry) == nil && entry.Format == scanFormat {
 		t := &transcript{session: entry.Session, title: entry.Title, skipped: entry.Skipped}
 		for _, r := range entry.Rows {
@@ -86,16 +111,5 @@ func loadIndexed(db *sql.DB, file, agent string, info os.FileInfo) (*transcript,
 		}
 		return t, true
 	}
-	t, err := parseFile(file, agent, info)
-	if err != nil {
-		return nil, false
-	}
-	entry = indexedLog{Format: scanFormat, Session: t.session, Title: t.title, Skipped: t.skipped}
-	for _, r := range t.usages {
-		entry.Rows = append(entry.Rows, indexedUsage{r.Skill, r.Project, r.Source, r.file, r.directory, r.session, r.turn, r.evidence, r.At})
-	}
-	if b, err := json.Marshal(entry); err == nil && len(b) <= 8<<20 {
-		_, _ = db.Exec("INSERT OR REPLACE INTO scans(key,digest,parsed,updated) VALUES (?,?,?,?)", key[:], digest, b, time.Now().Unix())
-	}
-	return t, false
+	return nil, false
 }

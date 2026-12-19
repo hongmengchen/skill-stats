@@ -3,6 +3,7 @@ module github.com/hongmengchen/skill-stats
 go 1.26.1
 
 require (
+	github.com/hongmengchen/harness-core v0.0.0-20261219103430-e57158b34254
 	github.com/klauspost/compress v1.20.4
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/yuin/goldmark v1.8.8

@@ -130,3 +130,7 @@ CLI 和插件测试默认使用同目录的 worker。构建到其他位置时，
 本项目采用 [MIT License](LICENSE)。第三方依赖遵循各自的许可证。
 
 发布统一使用 [Release channels](.github/workflows/release.yml)。参见 [渠道和版本规则](https://github.com/hongmengchen/harness-desk/blob/main/distribution/README.md)。
+
+### 共享主题
+
+`web/theme.css` 由 Harness Core 的 theme 包生成，独立版和 HD 插件共用该文件。升级 Go 模块后执行 `go generate .` 更新，再用 `go test ./...` 检查主题版本和统计结果。

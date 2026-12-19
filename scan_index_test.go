@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -112,5 +113,34 @@ func BenchmarkLogIndex(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestIndexDigestFollowsRawInput(t *testing.T) {
+	root := t.TempDir()
+	data := []byte(strings.Repeat("{}\n", 50000) + cxLog)
+	file := writeLog(t, root, "sessions", "plain", string(data))
+	db := openIndex(filepath.Join(root, "test.sqlite"))
+	if db == nil {
+		t.Fatal("index")
+	}
+	defer db.Close()
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, hit := loadIndexed(db, file, codex, info); hit || got == nil {
+		t.Fatal("expected fresh parse")
+	}
+	var digest []byte
+	if err := db.QueryRow("SELECT digest FROM scans").Scan(&digest); err != nil {
+		t.Fatal(err)
+	}
+	want := sha256.Sum256(data)
+	if !reflect.DeepEqual(digest, want[:]) {
+		t.Fatal("digest mismatch")
+	}
+	if _, hit := loadIndexed(db, file, codex, info); !hit {
+		t.Fatal("expected warm index")
 	}
 }

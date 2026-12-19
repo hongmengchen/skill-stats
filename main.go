@@ -9,6 +9,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
+//go:generate go run scripts/sync-theme.go
+
 //go:embed web/*
 var assets embed.FS
 
