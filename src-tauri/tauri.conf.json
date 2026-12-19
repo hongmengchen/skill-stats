@@ -1,6 +1,6 @@
 {
   "productName": "Skill Stats 2",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.2",
   "identifier": "com.hongmengchen.v2.skill-stats",
   "build": {
     "frontendDist": "generated/web"

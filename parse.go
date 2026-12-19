@@ -38,12 +38,13 @@ type transcript struct {
 }
 
 var (
-	validName   = regexp.MustCompile(`^[\pL\pN_.:@/-]{1,200}$`)
-	injected    = regexp.MustCompile(`(?s)^<skill>\s*<name>([^<]+)</name>\s*<path>([^<]+)</path>`)
-	commandTag  = regexp.MustCompile(`^<command-name>/?([^<]+)</command-name>`)
-	readCommand = regexp.MustCompile(`(?im)(?:^|[|;&(]|(?:-command|-l?c)\s+["']?)\s*(?:get-content|cat|type|head|tail|sed|more|bat|gc)\s+([^;\r\n|&]+)`)
-	skillFile   = regexp.MustCompile(`(?i)(?:^|[/\s"'])skills/(?:\.system/)?([^/[:space:]"']+)/skill\.md(?:$|[[:space:]"',)\]])`)
-	quotedCmd   = regexp.MustCompile("(?s)\\b(?:cmd|command)\\b[\"']?\\s*:\\s*(?:\"((?:\\\\.|[^\"\\\\])*)\"|'((?:\\\\.|[^'\\\\])*)'|`([^`]*)`)")
+	validName       = regexp.MustCompile(`^[\pL\pN_.:@/-]{1,200}$`)
+	injected        = regexp.MustCompile(`(?s)^<skill>\s*<name>([^<]+)</name>\s*<path>([^<]+)</path>`)
+	commandTag      = regexp.MustCompile(`^<command-name>/?([^<]+)</command-name>`)
+	readCommand     = regexp.MustCompile(`(?im)(?:^|[|;&(]|(?:-command|-l?c)\s+["']?)\s*(?:get-content|cat|type|head|tail|sed|more|bat|gc)\s+([^;\r\n|&]+)`)
+	skillFile       = regexp.MustCompile(`(?i)(?:^|[/\s"'])skills/(?:\.system/)?([^/[:space:]"']+)/skill\.md(?:$|[[:space:]"',)\]])`)
+	unescapeCommand = strings.NewReplacer(`\\`, `\`, `\"`, `"`, `\'`, `'`)
+	quotedCmd       = regexp.MustCompile("(?s)\\b(?:cmd|command)\\b[\"']?\\s*:\\s*(?:\"((?:\\\\.|[^\"\\\\])*)\"|'((?:\\\\.|[^'\\\\])*)'|`([^`]*)`)")
 )
 
 func projectName(cwd string) string {
@@ -176,7 +177,7 @@ func (t *transcript) parseCodex(line []byte) {
 			}
 			// shortcut: handle literal shell arguments only; computed JS would require executing untrusted logs.
 			for _, m := range quotedCmd.FindAllStringSubmatch(p.Input, -1) {
-				cmd := strings.NewReplacer(`\\`, `\`, `\"`, `"`, `\'`, `'`).Replace(m[1] + m[2] + m[3])
+				cmd := unescapeCommand.Replace(m[1] + m[2] + m[3])
 				readSkills(cmd, found)
 			}
 		}
@@ -263,39 +264,55 @@ func (t *transcript) parseClaude(line []byte) {
 	}
 }
 
-func parse(r io.Reader, agent, filename string) (transcript, error) {
+func (w *scanWorker) parse(r io.Reader, agent, filename string) (transcript, error) {
 	t := transcript{session: filename, turn: filename + "/initial"}
 	if agent == antigravity {
 		t.session = filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(filename))))
 		t.turn = t.session + "/initial"
 	}
-	reader := bufio.NewReaderSize(r, 64*1024)
+	if w.reader == nil {
+		w.reader = bufio.NewReaderSize(r, 64<<10)
+	} else {
+		w.reader.Reset(r)
+	}
+	// ReadSlice preserves non-EOF errors accompanying an unterminated final
+	// row. ReadLine can swallow those errors, caching a truncated stream.
+	const limit = 64 << 20
+	var scratch []byte
 	for {
-		line, more, err := reader.ReadLine()
-		if err == io.EOF {
-			return t, nil
-		}
-		if err != nil {
-			return t, err
-		}
-		if more {
-			// ReadLine reuses its buffer. Discard oversized records without losing the rest of the file.
-			const limit = 64 << 20
-			data := bytes.Clone(line)
-			for more {
-				line, more, err = reader.ReadLine()
-				if err != nil && err != io.EOF {
-					return t, err
+		line, err := w.reader.ReadSlice('\n')
+		if err == bufio.ErrBufferFull {
+			scratch = scratch[:0]
+			oversized := false
+			for err == bufio.ErrBufferFull {
+				if len(scratch) < limit {
+					scratch = append(scratch, line...)
+				} else {
+					oversized = true
 				}
-				if len(data) <= limit {
-					data = append(data, line...)
-				}
+				line, err = w.reader.ReadSlice('\n')
 			}
-			if len(data) > limit {
+			if err != nil && err != io.EOF {
+				return t, err
+			}
+			tail := bytes.TrimSuffix(bytes.TrimSuffix(line, []byte("\n")), []byte("\r"))
+			if oversized || len(scratch)+len(tail) > limit {
 				t.skipped++
+				scratch = nil
 				continue
 			}
-			line = data
+			line = append(scratch, tail...)
+			if cap(line) <= 2<<20 {
+				scratch = line[:0]
+			} else {
+				scratch = nil
+			}
+		}
+		if err == io.EOF && len(line) == 0 {
+			return t, nil
+		}
+		if err != nil && err != io.EOF {
+			return t, err
 		}
 		line = bytes.TrimSpace(line)
 		if len(line) == 0 {

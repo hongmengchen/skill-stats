@@ -1,12 +1,16 @@
 package main
 
 import (
-	"github.com/klauspost/compress/zstd"
+	"bytes"
+	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 func TestCompressedRotation(t *testing.T) {
@@ -106,5 +110,37 @@ func TestCompressedStreamOver128MiB(t *testing.T) {
 	var tracker Tracker
 	if report := tracker.Scan(root, root, root); report.Failed != 0 || tracker.GetStats(Filter{}).Total != 3 {
 		t.Fatal(report)
+	}
+}
+
+type failedLogReader struct{}
+
+func (failedLogReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+func TestScanWorkerRejectsPartialReadsAndRecovers(t *testing.T) {
+	var w scanWorker
+	defer w.close()
+	enc, err := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer enc.Close()
+	for _, pad := range []int{0, 64 << 10, 256 << 10} {
+		body := strings.ReplaceAll(cxLog, "\n", "\r\n") + strings.Repeat(" ", pad) + "{}"
+		broken := io.MultiReader(strings.NewReader(body), failedLogReader{})
+		if data, err := w.parseFile(context.Background(), broken, "test.jsonl", codex, int64(len(body))); err != io.ErrUnexpectedEOF || data != nil {
+			t.Fatal("accepted failed final read", err)
+		}
+		packed := enc.EncodeAll([]byte(body), nil)
+		for _, input := range [][]byte{packed, packed[:len(packed)-1], packed} {
+			data, err := w.parseFile(context.Background(), bytes.NewReader(input), "test.jsonl.zst", codex, int64(len(input)))
+			if len(input) != len(packed) {
+				if err == nil || data != nil {
+					t.Fatal("accepted truncated zstd")
+				}
+			} else if err != nil || data == nil || len(data.usages) != 4 || data.skipped != 0 {
+				t.Fatal("worker did not recover", pad, err)
+			}
+		}
 	}
 }

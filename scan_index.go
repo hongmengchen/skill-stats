@@ -136,6 +136,7 @@ func readIndex(db *sql.DB, key []byte, rev fileRevision, digest []byte, agent st
 		return nil
 	}
 	t := &transcript{session: entry.Session, title: entry.Title, skipped: entry.Skipped, hasValidRow: entry.HasValidRow}
+	t.usages = make([]Usage, 0, len(entry.Rows))
 	for _, r := range entry.Rows {
 		t.usages = append(t.usages, Usage{Skill: r.Skill, Agent: agent, Project: r.Project, Source: r.Source, file: r.File, directory: r.Directory, session: r.Session, turn: r.Turn, evidence: r.Evidence, At: r.At.Local()})
 	}
@@ -156,7 +157,7 @@ func (r scanReader) Read(p []byte) (int, error) {
 
 // Use the same handle for revision checks and parsing. Never cache a partial
 // read or trust a path that was replaced while the handle was open.
-func loadLog(ctx context.Context, index *indexBatch, file, agent string, previous *cachedFile) (cachedFile, bool) {
+func (w *scanWorker) loadLog(ctx context.Context, index *indexBatch, file, agent string, previous *cachedFile) (cachedFile, bool) {
 	if ctx.Err() != nil {
 		return cachedFile{}, false
 	}
@@ -171,10 +172,11 @@ func loadLog(ctx context.Context, index *indexBatch, file, agent string, previou
 	}
 	rev := revision(f, before)
 	entry := cachedFile{revision: rev}
-	key := sha256.Sum256([]byte(agent + "/" + file))
+	var key [32]byte
 	if previous != nil && rev != (fileRevision{}) && previous.revision == rev {
 		entry.data = previous.data
 	} else if index != nil {
+		key = sha256.Sum256([]byte(agent + "/" + file))
 		var digest []byte
 		if rev == (fileRevision{}) {
 			h := sha256.New()
@@ -196,7 +198,7 @@ func loadLog(ctx context.Context, index *indexBatch, file, agent string, previou
 		if index != nil {
 			src = io.TeeReader(f, h)
 		}
-		entry.data, err = parseFile(ctx, src, file, agent, before.Size())
+		entry.data, err = w.parseFile(ctx, src, file, agent, before.Size())
 		if err != nil {
 			return cachedFile{}, false
 		}
@@ -212,6 +214,7 @@ func loadLog(ctx context.Context, index *indexBatch, file, agent string, previou
 	if !hit && index != nil {
 		t := entry.data
 		value := indexedLog{Format: scanFormat, Revision: rev, Session: t.session, Title: t.title, Skipped: t.skipped, HasValidRow: t.hasValidRow}
+		value.Rows = make([]indexedUsage, 0, len(t.usages))
 		for _, r := range t.usages {
 			value.Rows = append(value.Rows, indexedUsage{r.Skill, r.Project, r.Source, r.file, r.directory, r.session, r.turn, r.evidence, r.At})
 		}

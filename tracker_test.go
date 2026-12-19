@@ -106,7 +106,8 @@ func TestReadSignals(t *testing.T) {
 
 func TestLargeLineAndPrivacy(t *testing.T) {
 	raw := `{"type":"response_item","payload":{"type":"function_call_output","output":"` + strings.Repeat("x", 9<<20) + `"}}`
-	parsed, err := parse(strings.NewReader(raw+"\n"+cxLog), codex, "fixture")
+	var w scanWorker
+	parsed, err := w.parse(strings.NewReader(raw+"\n"+cxLog), codex, "fixture")
 	if err != nil || len(parsed.usages) != 4 || parsed.skipped != 0 {
 		t.Fatal(err, len(parsed.usages), parsed.skipped)
 	}

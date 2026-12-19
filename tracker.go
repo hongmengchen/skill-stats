@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -14,27 +16,52 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
+// Each slot owns its buffers for one scan. Never retain transcript bytes
+// or a potentially large decoder window on an idle Tracker.
+type scanWorker struct {
+	reader  *bufio.Reader
+	decoder *zstd.Decoder
+}
+
+func (w *scanWorker) close() {
+	if w.decoder != nil {
+		w.decoder.Close()
+	}
+}
+
 // Decode directly into the ordinary JSONL parser. Only complete, successful
 // reads enter the cache, so the next scan retries broken or rotating files.
-func parseFile(ctx context.Context, input io.Reader, file, agent string, size int64) (*transcript, error) {
+func (w *scanWorker) parseFile(ctx context.Context, input io.Reader, file, agent string, size int64) (*transcript, error) {
 	logical := file
-	if agent == codex && strings.HasSuffix(strings.ToLower(file), ".jsonl.zst") {
+	if agent == codex && compressedLog(file) {
 		if size == 0 {
 			return nil, io.ErrUnexpectedEOF
 		}
-		stream, err := zstd.NewReader(scanReader{ctx, input}, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(128<<20), zstd.WithDecoderLowmem(true))
-		if err != nil {
+		source := scanReader{ctx, input}
+		if w.decoder == nil {
+			var err error
+			w.decoder, err = zstd.NewReader(source, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(128<<20), zstd.WithDecoderLowmem(true))
+			if err != nil {
+				return nil, err
+			}
+		} else if err := w.decoder.Reset(source); err != nil {
 			return nil, err
 		}
-		defer stream.Close()
-		input = stream
+		input = w.decoder
 		logical = file[:len(file)-4]
 	}
-	data, err := parse(scanReader{ctx, input}, agent, logical)
+	data, err := w.parse(scanReader{ctx, input}, agent, logical)
 	if err != nil {
 		return nil, err
 	}
+	// The final turn and cwd are parser state, not metadata for the cache.
+	data.turn, data.directory, data.project = "", "", ""
 	return &data, nil
+}
+
+func compressedLog(path string) bool {
+	const suffix = ".jsonl.zst"
+	return len(path) >= len(suffix) && strings.EqualFold(path[len(path)-len(suffix):], suffix)
 }
 
 type cachedFile struct {
@@ -110,7 +137,7 @@ func (t *Tracker) scan(ctx context.Context, customCodex, customClaude, gemini st
 			batch.db.Close()
 		}
 	}()
-	next := make(map[string]*cachedFile)
+	next := make(map[string]*cachedFile, len(t.cache))
 	sessions := map[string]bool{}
 	var records []Usage
 	homes := agentHomes(customCodex, customClaude, gemini)
@@ -129,7 +156,10 @@ func (t *Tracker) scan(ctx context.Context, customCodex, customClaude, gemini st
 		// Parse independently, then merge in walk order for ties and archived copies.
 		var files []string
 		var workers sync.WaitGroup
-		slots := make(chan struct{}, 3)
+		slots := make(chan *scanWorker, 3)
+		for range cap(slots) {
+			slots <- &scanWorker{}
+		}
 		present := false
 		for _, root := range dirs[agent] {
 			filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
@@ -153,7 +183,7 @@ func (t *Tracker) scan(ctx context.Context, customCodex, customClaude, gemini st
 					}
 					return nil
 				}
-				compressed := agent == codex && strings.HasSuffix(strings.ToLower(file), ".jsonl.zst")
+				compressed := agent == codex && compressedLog(file)
 				if !d.Type().IsRegular() || (!compressed && !strings.EqualFold(filepath.Ext(file), ".jsonl")) {
 					return nil
 				}
@@ -175,18 +205,30 @@ func (t *Tracker) scan(ctx context.Context, customCodex, customClaude, gemini st
 				entry := &cachedFile{}
 				next[key] = entry
 				previous := t.cache[key]
-				slots <- struct{}{}
+				worker := <-slots
 				workers.Go(func() {
-					defer func() { <-slots }()
-					*entry, _ = loadLog(ctx, index, file, agent, previous)
+					defer func() { slots <- worker }()
+					*entry, _ = worker.loadLog(ctx, index, file, agent, previous)
 				})
 				return nil
 			})
 		}
 		workers.Wait()
+		close(slots)
+		for w := range slots {
+			w.close()
+		}
 		if ctx.Err() != nil {
 			return ScanReport{Cancelled: true}
 		}
+		// Reserve once per agent instead of growing and copying wide Usage rows.
+		n := 0
+		for _, key := range files {
+			if data := next[key].data; data != nil {
+				n += len(data.usages)
+			}
+		}
+		records = slices.Grow(records, n)
 		for _, key := range files {
 			entry := next[key]
 			if entry.data == nil {
@@ -197,7 +239,7 @@ func (t *Tracker) scan(ctx context.Context, customCodex, customClaude, gemini st
 			// During rotation prefer the active raw sibling; a broken raw file
 			// must not hide a readable compressed copy. Still count decode failures.
 			if agent == codex {
-				if strings.HasSuffix(strings.ToLower(key), ".jsonl.zst") {
+				if compressedLog(key) {
 					if raw := next[key[:len(key)-4]]; raw != nil && raw.data != nil && raw.data.hasValidRow {
 						continue
 					}
@@ -229,7 +271,7 @@ func (t *Tracker) scan(ctx context.Context, customCodex, customClaude, gemini st
 	}
 	report.Sessions = len(sessions)
 	sort.SliceStable(records, func(i, j int) bool { return records[i].At.Before(records[j].At) })
-	seen := map[[3]string]bool{}
+	seen := make(map[[3]string]bool, len(records))
 	calls := map[[3]string]bool{}
 	unique := records[:0]
 	for _, r := range records {
@@ -246,6 +288,12 @@ func (t *Tracker) scan(ctx context.Context, customCodex, customClaude, gemini st
 	}
 	if ctx.Err() != nil {
 		return ScanReport{Cancelled: true}
+	}
+	// Drop duplicate rows and release their backing capacity for large overlaps.
+	if len(unique)*4 < cap(records)*3 {
+		unique = slices.Clone(unique)
+	} else {
+		clear(records[len(unique):])
 	}
 	t.cache = next
 	t.mu.Lock()
@@ -267,8 +315,14 @@ func (f Filter) matches(r Usage) bool {
 			return false
 		}
 	}
+	if f.Agent != "" && f.Agent != r.Agent {
+		return false
+	}
+	if f.Start == "" && f.End == "" {
+		return true
+	}
 	day := r.At.Format(time.DateOnly)
-	return (f.Agent == "" || f.Agent == r.Agent) && day >= f.Start && (f.End == "" || day <= f.End)
+	return day >= f.Start && (f.End == "" || day <= f.End)
 }
 
 type Rank struct {

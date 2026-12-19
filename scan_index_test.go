@@ -20,7 +20,9 @@ func loadIndexed(db *sql.DB, file, agent string) (*transcript, bool) {
 		index = &indexBatch{db: db}
 		defer index.flush()
 	}
-	entry, hit := loadLog(context.Background(), index, file, agent, nil)
+	var w scanWorker
+	defer w.close()
+	entry, hit := w.loadLog(context.Background(), index, file, agent, nil)
 	return entry.data, hit
 }
 
