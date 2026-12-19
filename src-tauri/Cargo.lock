@@ -3740,6 +3740,7 @@ name = "skill-stats-v2"
 version = "2.0.0-beta.1"
 dependencies = [
  "harness-desktop",
+ "serde_json",
  "tauri",
  "tauri-build",
 ]
