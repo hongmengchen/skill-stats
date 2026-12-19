@@ -1,7 +1,7 @@
 {
   "id": "skill-stats",
   "name": "Skill Stats",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "本地技能使用趋势、技能库与安装来源、关联会话和 SKILL.md 预览",
   "engines": {
     "harnessDesk": "^1.0.0"
