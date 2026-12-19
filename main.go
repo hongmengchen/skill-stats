@@ -20,7 +20,7 @@ func main() {
 	app := application.New(application.Options{
 		Name:       "Skill Stats",
 		Icon:       appIcon,
-		Services:   []application.Service{application.NewService(&Tracker{}), application.NewService(updater)},
+		Services:   []application.Service{application.NewService(newTracker()), application.NewService(updater)},
 		OnShutdown: updater.shutdown,
 		Assets:     application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},

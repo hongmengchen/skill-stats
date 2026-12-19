@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"io"
 	"io/fs"
 	"os"
@@ -53,6 +54,7 @@ type cachedFile struct {
 }
 
 type Tracker struct {
+	indexPath string
 	inventory inventoryState
 	scanMu    sync.Mutex
 	cache     map[string]*cachedFile
@@ -94,6 +96,14 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 	t.scanMu.Lock()
 	defer t.scanMu.Unlock()
 	report := ScanReport{Missing: []string{}}
+	// Do not create a cache on a read-only or empty inventory scan.
+	open := sync.OnceValue(func() *sql.DB { return openIndex(t.indexPath) })
+	var db *sql.DB
+	defer func() {
+		if db != nil {
+			db.Close()
+		}
+	}()
 	next := make(map[string]*cachedFile)
 	sessions := map[string]bool{}
 	var records []Usage
@@ -148,10 +158,14 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 				entry := t.cache[key]
 				if entry == nil || entry.size != info.Size() || !entry.modified.Equal(info.ModTime()) {
 					entry = &cachedFile{size: info.Size(), modified: info.ModTime()}
+					if db == nil && (compressed || info.Size() >= 128<<10) {
+						db = open()
+					}
+					indexDB := db
 					slots <- struct{}{}
 					workers.Go(func() {
 						defer func() { <-slots }()
-						entry.data, _ = parseFile(file, agent, info)
+						entry.data, _ = loadIndexed(indexDB, file, agent, info)
 					})
 				}
 				next[key] = entry

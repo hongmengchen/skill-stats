@@ -94,7 +94,7 @@ TUI 用方向键选择、Enter 查看、Esc 返回、q 退出。普通命令不�
 
 ## 隐私
 
-应用在本机解析会话，不上传日志，不安装 Agent 钩子。只有手动检查或下载更新时会访问 GitHub。自定义目录保存在 `~/.config/hmck/skill-stats/settings.json`，与插件共享。请先启动新版独立应用导入旧版 WebView 目录，已有新设置优先。插件包包含同一套 web 页面与 Go 统计进程，通过标准输入输出传输 JSON。统计结果保留在进程内存中，历史查询包含会话名或摘要。预览查询还会显示本机路径和技能文件内容，请谨慎分享截图和 CLI 输出。截图使用合成数据。
+应用在本机解析会话，不上传日志，不安装 Agent 钩子。只有手动检查或下载更新时会访问 GitHub。自定义目录保存在 `~/.config/hmck/skill-stats/settings.json`，与插件共享。请先启动新版独立应用导入旧版 WebView 目录，已有新设置优先。插件包包含同一套 web 页面与 Go 统计进程，通过标准输入输出传输 JSON。桌面版和 HD 插件会把压缩日志以及至少 128 KiB 日志的解析结果缓存在系统用户缓存目录下的 `hmck/skill-stats/scan-v1.sqlite`。其中包含路径、技能记录和会话标题（可能取自首条消息的短摘要），不保存完整会话。重新打开时校验文件内容摘要，缓存不可用时直接解析。打开索引时清除写入已超过 30 天的记录。设置环境变量 `HMCK_DISABLE_STATS_INDEX=1` 可禁用缓存，已有缓存可在关闭应用后手动移除。命令行查询不写入此索引。预览查询还会显示本机路径和技能文件内容，请谨慎分享截图和 CLI 输出。截图使用合成数据。
 
 Agent 图标仅用于识别数据源。Codex 图标来自 OpenAI.Codex Windows 包，另两个来自 [Claude](https://claude.com/icon.png) 和 [Google Antigravity](https://antigravity.google/assets/image/antigravity-logo.png)。标识归各自权利人所有，不适用本项目的 MIT 许可。
 

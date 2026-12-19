@@ -99,7 +99,7 @@ func reply(t *Tracker, r request) response {
 }
 
 func main() {
-	t := &Tracker{}
+	t := newTracker()
 	in, out := json.NewDecoder(os.Stdin), json.NewEncoder(os.Stdout)
 	requests := make(chan request)
 	go func() {
