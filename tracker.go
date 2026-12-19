@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -86,6 +87,19 @@ type ScanReport struct {
 	Cancelled                 bool `json:",omitempty"`
 }
 
+// Session logs are independent files. Use a bounded pool sized for the host
+// instead of a fixed three workers, while keeping zstd memory bounded.
+func scanWorkerCount() int {
+	n := runtime.GOMAXPROCS(0)
+	if n < 2 {
+		return 2
+	}
+	if n > 6 {
+		return 6
+	}
+	return n
+}
+
 func agentHomes(customCodex, customClaude, gemini string) map[string]string {
 	home, _ := os.UserHomeDir()
 	if customCodex == "" {
@@ -156,7 +170,7 @@ func (t *Tracker) scan(ctx context.Context, customCodex, customClaude, gemini st
 		// Parse independently, then merge in walk order for ties and archived copies.
 		var files []string
 		var workers sync.WaitGroup
-		slots := make(chan *scanWorker, 3)
+		slots := make(chan *scanWorker, scanWorkerCount())
 		for range cap(slots) {
 			slots <- &scanWorker{}
 		}
