@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"io"
 	"io/fs"
 	"os"
@@ -16,18 +17,25 @@ import (
 // Decode directly into the ordinary JSONL parser. Only complete, successful
 // reads enter the cache, so the next scan retries broken or rotating files.
 func parseFile(file, agent string, info fs.FileInfo) (*transcript, error) {
+	return parseFileWithDigest(file, agent, info, nil)
+}
+
+func parseFileWithDigest(file, agent string, info fs.FileInfo, digest io.Writer) (*transcript, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	var input io.Reader = f
+	if digest != nil {
+		input = io.TeeReader(input, digest)
+	}
 	logical := file
 	if agent == codex && strings.HasSuffix(strings.ToLower(file), ".jsonl.zst") {
 		if info.Size() == 0 {
 			return nil, io.ErrUnexpectedEOF
 		}
-		stream, err := zstd.NewReader(f, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(128<<20), zstd.WithDecoderLowmem(true))
+		stream, err := zstd.NewReader(input, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(128<<20), zstd.WithDecoderLowmem(true))
 		if err != nil {
 			return nil, err
 		}
@@ -53,6 +61,7 @@ type cachedFile struct {
 }
 
 type Tracker struct {
+	indexPath string
 	inventory inventoryState
 	scanMu    sync.Mutex
 	cache     map[string]*cachedFile
@@ -94,6 +103,14 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 	t.scanMu.Lock()
 	defer t.scanMu.Unlock()
 	report := ScanReport{Missing: []string{}}
+	// Do not create a cache on a read-only or empty inventory scan.
+	open := sync.OnceValue(func() *sql.DB { return openIndex(t.indexPath) })
+	var db *sql.DB
+	defer func() {
+		if db != nil {
+			db.Close()
+		}
+	}()
 	next := make(map[string]*cachedFile)
 	sessions := map[string]bool{}
 	var records []Usage
@@ -148,10 +165,14 @@ func (t *Tracker) Scan(customCodex, customClaude, gemini string) ScanReport {
 				entry := t.cache[key]
 				if entry == nil || entry.size != info.Size() || !entry.modified.Equal(info.ModTime()) {
 					entry = &cachedFile{size: info.Size(), modified: info.ModTime()}
+					if db == nil && (compressed || info.Size() >= 128<<10) {
+						db = open()
+					}
+					indexDB := db
 					slots <- struct{}{}
 					workers.Go(func() {
 						defer func() { <-slots }()
-						entry.data, _ = parseFile(file, agent, info)
+						entry.data, _ = loadIndexed(indexDB, file, agent, info)
 					})
 				}
 				next[key] = entry

@@ -5,7 +5,7 @@ const path=require('node:path')
 
 exports.start=async ({handle,terminal})=>{
   const binary=process.env.SKILL_STATS_WORKER||path.join(__dirname,'stats-worker.exe')
-  const worker=spawn(binary,[],{windowsHide:true,stdio:['pipe','pipe','ignore']})
+  const worker=spawn(binary,[],{windowsHide:true,env:terminal?{...process.env,HMCK_DISABLE_STATS_INDEX:"1"}:process.env,stdio:['pipe','pipe','ignore']})
   const calls=new Map()
   let stopped=false
   function stop(){
