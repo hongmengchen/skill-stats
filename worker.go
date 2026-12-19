@@ -34,6 +34,18 @@ func dispatch(t *Tracker, r request) (any, error) {
 	var f Filter
 	var p Preferences
 	switch r.Method {
+	case "OwnedBinding":
+		if len(r.Args) == 0 {
+			return t.OwnedBinding()
+		}
+	case "BindOwnedRepository":
+		if len(r.Args) == 1 && arg(0, &a) == nil {
+			return t.BindOwnedRepository(a)
+		}
+	case "RefreshOwnedRepository":
+		if len(r.Args) == 0 {
+			return t.RefreshOwnedRepository()
+		}
 	case "Inventory":
 		if len(r.Args) == 0 || len(r.Args) == 1 && arg(0, &a) == nil {
 			return t.Inventory(a), nil

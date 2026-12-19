@@ -52,7 +52,7 @@ func (t *Tracker) SaveSettings(p Preferences) error {
 }
 
 // Commit a complete snapshot. Migration may only create, never overwrite.
-func store(file string, p Preferences, initial bool) error {
+func store(file string, p any, initial bool) error {
 	dir := filepath.Dir(file)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err

@@ -1,8 +1,8 @@
 {
   "id": "skill-stats",
   "name": "Skill Stats",
-  "version": "0.8.0",
-  "description": "本地技能使用趋势、技能库与安装来源、关联会话和 SKILL.md 预览",
+  "version": "0.9.0",
+  "description": "本地技能使用趋势、安装来源与公开仓库的个人技能预览",
   "engines": {
     "harnessDesk": "^1.0.0"
   },
@@ -26,7 +26,10 @@
     "Inventory",
     "InventoryPreview",
     "InventoryDiff",
-    "CancelInventory"
+    "CancelInventory",
+    "OwnedBinding",
+    "BindOwnedRepository",
+    "RefreshOwnedRepository"
   ],
   "entries": {
     "gui": "web/index.html",

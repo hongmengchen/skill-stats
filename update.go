@@ -23,7 +23,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-var appVersion = "v0.8.0"
+var appVersion = "v0.9.0"
 
 const (
 	latestURL  = "https://api.github.com/repos/hongmengchen/skill-stats/releases/latest"

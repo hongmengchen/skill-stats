@@ -1,6 +1,7 @@
 const {Call} = window.desk ? {} : await import("/wails/runtime.js");
 import {sortRanks} from './ranking.mjs';
 import {createInventory, isRoot} from './inventory.mjs';
+import {createOwned} from './owned.mjs';
 
 const $ = id => document.getElementById(id);
 const invoke = window.desk?.invoke || ((method, ...args) => Call.ByName("main.Tracker." + method, ...args));
@@ -184,25 +185,28 @@ async function showDetail(rank, button) {
 
 let scanning = false;
 const inventory = createInventory({$, invoke, node, stamp, number, preview, updateControls});
+const owned = createOwned({$, invoke, node, stamp, renderMarkdown, updateControls});
 function updateControls() {
-  $("refresh").disabled = $("settings").disabled = scanning || inventory.busy;
+  $("refresh").disabled = $("settings").disabled = scanning || inventory.busy || owned.busy;
   $("cancel-scan").hidden = !inventory.busy;
 }
-function showPage(library, name) {
-  $("usage").hidden = library;
-  $("inventory").hidden = !library;
-  $("usage-tab").setAttribute("aria-pressed", !library);
-  $("inventory-tab").setAttribute("aria-pressed", library);
+function showPage(page, name) {
+  for (const id of ["usage", "inventory", "owned"]) {
+    $(id).hidden = id !== page;
+    $(id + "-tab").setAttribute("aria-pressed", id === page);
+  }
   updateControls();
-  if (library) {
+  if (page === "inventory") {
     if (name) inventory.locate(name);
     if (scanning) $("inv-status").textContent = "正在读取本地记录，随后扫描技能…";
     else inventory.open();
   }
+  if (page === "owned") owned.open();
 }
-$("usage-tab").onclick = () => showPage(false);
-$("inventory-tab").onclick = () => showPage(true);
-$("locate").onclick = () => showPage(true, selected);
+$("usage-tab").onclick = () => showPage("usage");
+$("inventory-tab").onclick = () => showPage("inventory");
+$("owned-tab").onclick = () => showPage("owned");
+$("locate").onclick = () => showPage("inventory", selected);
 
 async function scan() {
   scanning = true;
@@ -248,7 +252,7 @@ $("period").onchange = () => {
 $("start").onchange = $("end").onchange = update;
 $("search").oninput = renderRanking;
 $("sort").onchange = () => { renderRanking(); $("ranking").scrollTop=0; };
-$("refresh").onclick = () => $("inventory").hidden ? scan() : inventory.open(true);
+$("refresh").onclick = () => !$("owned").hidden ? owned.refresh() : !$("inventory").hidden ? inventory.open(true) : scan();
 const fields = {cx:"Codex", cc:"Claude", ag:"Antigravity", projects:"Projects", repositories:"Repositories", magpie:"Magpie", theme:"Theme"};
 const updater = (method, ...args) => Call.ByName("main.Updater." + method, ...args);
 let available = "";
@@ -298,7 +302,7 @@ $("check").onclick = async () => {
 };
 $("settings").onclick = async () => {
   try { await load(); } catch {
-    const notify = $("inventory").hidden ? notice : inventory.message;
+    const notify = !$("owned").hidden ? owned.message : !$("inventory").hidden ? inventory.message : notice;
     notify("设置损坏或无法读取，请检查配置文件格式和访问权限后重试。");
     return;
   }
@@ -448,8 +452,7 @@ async function copyText(text,partial=false){
 }
 $("copy-markdown").onclick=()=>copyText(previewSource,previewTruncated);
 // Keep the preview inert: only validated, embedded skill-local images are used.
-function renderMarkdown(p){
-  const panel=$("rendered");
+function renderMarkdown(p,panel=$("rendered"),copy=copyText){
   panel.replaceChildren();
   if(p.Metadata){
     const details=document.createElement("details"), summary=node("summary","文件元数据"), metadata=node("pre",p.Metadata);
@@ -490,7 +493,7 @@ function renderMarkdown(p){
     if(!code)continue;
     const button=node("button","","md-code-copy");
     button.type="button";button.title="复制代码";button.setAttribute("aria-label","复制代码");button.innerHTML=copyIcon;
-    button.onclick=()=>copyText(code.textContent);
+    button.onclick=()=>copy(code.textContent);
     pre.append(button);
   }
   panel.append(template.content);

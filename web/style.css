@@ -103,33 +103,33 @@ dialog select{margin-left:12px}
 .icon-button{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;flex:none}
 button:disabled{opacity:.5;cursor:default}
 #reader-limit{margin:0 0 10px;font-size:12px;color:var(--orange)}
-#markdown,#rendered{flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere;background:var(--panel);padding:18px;margin:0;border-radius:8px;user-select:text}
+#markdown,:is(#rendered,#owned-rendered){flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere;background:var(--panel);padding:18px;margin:0;border-radius:8px;user-select:text}
 #markdown{white-space:pre-wrap;font:13px/1.7 Consolas,"Microsoft YaHei UI",monospace}
-#rendered{font-size:14px;line-height:1.75}
-#rendered>:first-child{margin-top:0}
-#rendered h1,#rendered h2,#rendered h3,#rendered h4,#rendered h5,#rendered h6{margin:1.4em 0 .5em;line-height:1.35;color:var(--ink)}
-#rendered h1{font-size:1.6em}#rendered h2{font-size:1.3em}#rendered h3{font-size:1.1em}
-#rendered p{margin:.65em 0;color:inherit;font-size:inherit}
-#rendered ul,#rendered ol{padding-left:1.5em;margin:.5em 0}
-#rendered li{margin:.2em 0}
-#rendered input[type=checkbox]{display:inline-block;width:auto;margin:0 .45em 0 0;accent-color:var(--accent)}
-#rendered code,#rendered pre{font:12.5px/1.65 Consolas,"Microsoft YaHei UI",monospace}
-#rendered :not(pre)>code{padding:2px 5px;background:var(--raised);border-radius:4px}
-#rendered pre{position:relative;overflow:auto;white-space:pre;max-width:100%;padding:14px 42px 14px 14px;border:1px solid var(--line);border-radius:7px;background:var(--base)}
-#rendered pre code{padding:0}
-#rendered .md-code-copy{position:absolute;top:6px;right:6px;display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;background:var(--base);color:var(--muted)}
-#rendered .md-code-copy:hover,#rendered .md-code-copy:focus-visible{color:var(--ink);background:var(--raised)}
-#rendered blockquote{margin:1em 0;padding:0 12px;border-left:3px solid var(--line);color:var(--muted)}
-#rendered table{border-collapse:collapse;display:block;overflow:auto;max-width:100%;margin:1em 0}
-#rendered th,#rendered td{border:1px solid var(--line);padding:6px 10px;text-align:left}
-#rendered th{background:var(--raised)}
-#rendered hr{border:0;border-top:1px solid var(--line);margin:1.25em 0}
-#rendered img{display:block;max-width:100%;height:auto;margin:10px 0;border-radius:6px}
-#rendered .md-link{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
-#rendered .md-image,#rendered .md-empty{color:var(--muted)}
-#rendered .md-metadata{margin-bottom:18px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;color:var(--muted)}
-#rendered .md-metadata summary{cursor:pointer;font-size:12px}
-#rendered .md-metadata pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:8px 10px}
+:is(#rendered,#owned-rendered){font-size:14px;line-height:1.75}
+:is(#rendered,#owned-rendered)>:first-child{margin-top:0}
+:is(#rendered,#owned-rendered) h1,:is(#rendered,#owned-rendered) h2,:is(#rendered,#owned-rendered) h3,:is(#rendered,#owned-rendered) h4,:is(#rendered,#owned-rendered) h5,:is(#rendered,#owned-rendered) h6{margin:1.4em 0 .5em;line-height:1.35;color:var(--ink)}
+:is(#rendered,#owned-rendered) h1{font-size:1.6em}:is(#rendered,#owned-rendered) h2{font-size:1.3em}:is(#rendered,#owned-rendered) h3{font-size:1.1em}
+:is(#rendered,#owned-rendered) p{margin:.65em 0;color:inherit;font-size:inherit}
+:is(#rendered,#owned-rendered) ul,:is(#rendered,#owned-rendered) ol{padding-left:1.5em;margin:.5em 0}
+:is(#rendered,#owned-rendered) li{margin:.2em 0}
+:is(#rendered,#owned-rendered) input[type=checkbox]{display:inline-block;width:auto;margin:0 .45em 0 0;accent-color:var(--accent)}
+:is(#rendered,#owned-rendered) code,:is(#rendered,#owned-rendered) pre{font:12.5px/1.65 Consolas,"Microsoft YaHei UI",monospace}
+:is(#rendered,#owned-rendered) :not(pre)>code{padding:2px 5px;background:var(--raised);border-radius:4px}
+:is(#rendered,#owned-rendered) pre{position:relative;overflow:auto;white-space:pre;max-width:100%;padding:14px 42px 14px 14px;border:1px solid var(--line);border-radius:7px;background:var(--base)}
+:is(#rendered,#owned-rendered) pre code{padding:0}
+:is(#rendered,#owned-rendered) .md-code-copy{position:absolute;top:6px;right:6px;display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;background:var(--base);color:var(--muted)}
+:is(#rendered,#owned-rendered) .md-code-copy:hover,:is(#rendered,#owned-rendered) .md-code-copy:focus-visible{color:var(--ink);background:var(--raised)}
+:is(#rendered,#owned-rendered) blockquote{margin:1em 0;padding:0 12px;border-left:3px solid var(--line);color:var(--muted)}
+:is(#rendered,#owned-rendered) table{border-collapse:collapse;display:block;overflow:auto;max-width:100%;margin:1em 0}
+:is(#rendered,#owned-rendered) th,:is(#rendered,#owned-rendered) td{border:1px solid var(--line);padding:6px 10px;text-align:left}
+:is(#rendered,#owned-rendered) th{background:var(--raised)}
+:is(#rendered,#owned-rendered) hr{border:0;border-top:1px solid var(--line);margin:1.25em 0}
+:is(#rendered,#owned-rendered) img{display:block;max-width:100%;height:auto;margin:10px 0;border-radius:6px}
+:is(#rendered,#owned-rendered) .md-link{color:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+:is(#rendered,#owned-rendered) .md-image,:is(#rendered,#owned-rendered) .md-empty{color:var(--muted)}
+:is(#rendered,#owned-rendered) .md-metadata{margin-bottom:18px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;color:var(--muted)}
+:is(#rendered,#owned-rendered) .md-metadata summary{cursor:pointer;font-size:12px}
+:is(#rendered,#owned-rendered) .md-metadata pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:8px 10px}
 #history{flex:1}
 @media(max-height:680px){#trend{height:32px}.detail-head{padding-block:9px}.plot-title{margin-top:6px}.heading{padding-block:9px}.filters{padding-block:9px}header{height:46px}}
 @media(max-width:940px){.filters{padding-inline:12px;gap:5px}#agents button{padding-inline:6px}#search{width:132px}.detail-head{padding-inline:16px}.entry{margin-inline:16px}}
