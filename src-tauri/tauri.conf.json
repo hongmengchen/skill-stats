@@ -1,6 +1,6 @@
 {
   "productName": "Skill Stats 2",
-  "version": "2.0.0-beta.4",
+  "version": "2.0.0-beta.5",
   "identifier": "com.hongmengchen.v2.skill-stats",
   "build": {
     "frontendDist": "generated/web"
@@ -40,7 +40,12 @@
     }
   },
   "plugins": {
-    "updater": { "pubkey": "", "endpoints": [] }
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAxMkRBODg3QkQ0ODhFQTYKUldTbWpraTloNmd0QVNiVkFaNmFlcS9Hd2JFUVEvaVBURDl5RkFidzdxN3gwME1VajZGK29nQ3oK",
+      "endpoints": [
+        "https://github.com/hongmengchen/skill-stats/releases/latest/download/latest.json"
+      ]
+    }
   },
   "bundle": {
     "active": true,
@@ -61,6 +66,7 @@
           "English"
         ]
       }
-    }
+    },
+    "createUpdaterArtifacts": true
   }
 }
