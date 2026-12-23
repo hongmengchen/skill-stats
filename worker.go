@@ -56,6 +56,10 @@ func dispatch(ctx context.Context, t *Tracker, r request) (any, error) {
 		if len(r.Args) == 0 || len(r.Args) == 1 && arg(0, &a) == nil {
 			return t.inventoryWithContext(ctx, a), nil
 		}
+	case "SecurityAudit":
+		if len(r.Args) == 0 || len(r.Args) == 1 && arg(0, &a) == nil {
+			return t.securityAuditWithContext(ctx, a), nil
+		}
 	case "InventoryPreview":
 		if len(r.Args) == 1 && arg(0, &a) == nil {
 			return t.InventoryPreview(a), nil

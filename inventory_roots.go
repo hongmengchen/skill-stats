@@ -103,6 +103,7 @@ func (s *scanner) configure(p Preferences) {
 	home = expandBase(home)
 	shared := filepath.Join(home, ".agents")
 	s.addRoot(location{filepath.Join(shared, "skills"), "共享", "global", "", ""})
+	s.addRoot(location{filepath.Join(home, ".cursor", "skills"), "Cursor", "global", "", ""})
 	s.load(shared, ".skill-lock.json", "global", "global")
 	if x := os.Getenv("XDG_STATE_HOME"); x != "" {
 		s.load(filepath.Join(x, "skills"), ".skill-lock.json", "global", "global")

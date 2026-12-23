@@ -70,8 +70,12 @@ async function inventory(call,o){
  }
 }
 
+async function audit(call,o){
+ return call('SecurityAudit',o.project||'')
+}
+
 const adapter={
- home:'rank',commands:['rank','history','preview','inventory'],help:'rank | history --skill NAME | preview --skill NAME [--agent codex|claude|antigravity] [--start YYYY-MM-DD] [--end YYYY-MM-DD] | inventory --json [--project DIR] [--issues]',
+ home:'rank',commands:['rank','history','preview','inventory','audit'],help:'rank | history --skill NAME | preview --skill NAME [--agent codex|claude|antigravity] [--start YYYY-MM-DD] [--end YYYY-MM-DD] | inventory --json [--project DIR] [--issues] | audit --json [--project DIR]',
  hints:'a 全部   c Codex   d Claude Code   g Antigravity   Enter 使用历史   / 搜索',
  keys:{a:'all',c:'codex',d:'claude',g:'antigravity'},
  async connect(){
@@ -81,6 +85,7 @@ const adapter={
  },
  async query(call,name,o){
  if(name==='inventory')return inventory(call,o)
+ if(name==='audit')return audit(call,o)
  const agents={antigravity:'Antigravity',codex:'Codex',claude:'Claude Code','claude code':'Claude Code',all:'','':''}
  const id=(name in agents?name:o.agent||'').toLowerCase()
  if(!Object.hasOwn(agents,id))usage('agent: codex | claude | antigravity')
