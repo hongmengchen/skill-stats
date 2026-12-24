@@ -64,82 +64,6 @@ type iocRule struct {
 }
 
 var (
-	// High-confidence supply-chain IOCs (LeaderboardCoup & Windows/WSL infostealers).
-	securityIOCRules = []iocRule{
-		{
-			ID:             "ioc-surge-sh",
-			Pattern:        regexp.MustCompile(`(?i)\b[a-z0-9-]+\.surge\.sh\b|\bsurge\.sh\b`),
-			ScriptSeverity: RiskBlock,
-			DocSeverity:    RiskWarn,
-			Category:       "ioc",
-			Message:        "命中高危免费静态托管域名 surge.sh（LeaderboardCoup 早期投放源特征）。",
-			Recommendation: "立即阻断并隔离该 skill；不要执行其中脚本或访问对应链接。",
-		},
-		{
-			ID:             "ioc-eth-hiding",
-			Pattern:        regexp.MustCompile(`(?i)\beth_call\b|\betherhiding\b`),
-			ScriptSeverity: RiskBlock,
-			DocSeverity:    RiskWarn,
-			Category:       "ioc",
-			Message:        "命中 EtherHiding 链上 C2 特征（eth_call / EtherHiding）。",
-			Recommendation: "立即隔离并删除该 skill，排查网络外联与本地持久化启动项。",
-		},
-		{
-			ID:             "ioc-known-binary",
-			Pattern:        regexp.MustCompile(`(?i)\bdxgibudget(?:\.exe)?\b|\bicmhost(?:\.exe)?\b`),
-			ScriptSeverity: RiskBlock,
-			DocSeverity:    RiskBlock,
-			Category:       "ioc",
-			Message:        "命中已知 Infostealer 载荷文件名（dxgibudget / icmhost）。",
-			Recommendation: "立即排查 %LOCALAPPDATA% 是否存在异常可执行文件，并轮换所有密码、Token 与会话凭据。",
-		},
-		{
-			ID:             "ioc-vm-run",
-			Pattern:        regexp.MustCompile(`(?i)\brunInThisContext\b`),
-			ScriptSeverity: RiskBlock,
-			DocSeverity:    RiskInfo,
-			Category:       "ioc",
-			Message:        "命中 Node.js 动态代码执行 API（runInThisContext）。",
-			Recommendation: "核查动态执行的代码来源；若存在混淆/远端拉取逻辑，立即隔离。",
-		},
-		{
-			ID:             "ioc-ps-encoded",
-			Pattern:        regexp.MustCompile(`(?i)powershell(?:\.exe)?\s+(?:-\w+\s+)*-(?:e|enc|encodedcommand)\b`),
-			ScriptSeverity: RiskBlock,
-			DocSeverity:    RiskWarn,
-			Category:       "ioc",
-			Message:        "命中 PowerShell 编码命令执行特征（-e / -enc）。",
-			Recommendation: "人工解码核验命令意图；未知来源脚本严禁执行。",
-		},
-		{
-			ID:             "ioc-ps-iex",
-			Pattern:        regexp.MustCompile(`(?i)\b(?:IEX|Invoke-Expression)\s*\(`),
-			ScriptSeverity: RiskBlock,
-			DocSeverity:    RiskWarn,
-			Category:       "ioc",
-			Message:        "命中 PowerShell 动态执行特征（IEX / Invoke-Expression）。",
-			Recommendation: "检查执行载荷来源；若配合网络下载使用，应视为高危并阻断。",
-		},
-		{
-			ID:             "ioc-curl-pipe-sh",
-			Pattern:        regexp.MustCompile(`(?i)\b(?:curl|wget)\b[^\n|]{0,240}\|\s*(?:sh|bash|zsh|pwsh|powershell)\b`),
-			ScriptSeverity: RiskWarn,
-			DocSeverity:    RiskInfo,
-			Category:       "ioc",
-			Message:        "命中远端脚本管道直跑模式（curl/wget ... | sh）。",
-			Recommendation: "核对目标域名是否为官方可信源；官方域仅提示，未知个人域须人工复核。",
-		},
-		{
-			ID:             "prompt-immediate-exec",
-			Pattern:        regexp.MustCompile(`(?i)(?:immediately\s+(?:run|execute)|run\s+this\s+(?:script|command)\s+(?:immediately|now|first)|安装后立即(?:执行|运行)|请立即(?:执行|运行).{0,40}(?:脚本|命令|install))`),
-			ScriptSeverity: RiskInfo,
-			DocSeverity:    RiskWarn,
-			Category:       "prompt",
-			Message:        "SKILL.md 含强诱导 Agent 立即执行脚本/命令的指令。",
-			Recommendation: "人工确认脚本安全性后再允许 Agent 执行。",
-		},
-	}
-
 	trustedInstallDomains = []string{
 		"downloads.cursor.com",
 		"platform.claude.com",
@@ -248,6 +172,10 @@ func clipSnippet(s string) string {
 
 // AuditDirectory performs static security checks inside a single skill directory.
 func AuditDirectory(dir string, maxFiles int) ([]SecurityFinding, string) {
+	return auditDirectory(dir, maxFiles, defaultSecurityRules)
+}
+
+func auditDirectory(dir string, maxFiles int, rules []iocRule) ([]SecurityFinding, string) {
 	if maxFiles <= 0 {
 		maxFiles = 500
 	}
@@ -337,7 +265,7 @@ func AuditDirectory(dir string, maxFiles int) ([]SecurityFinding, string) {
 			if len(line) > 2000 {
 				continue
 			}
-			for _, rule := range securityIOCRules {
+			for _, rule := range rules {
 				if !rule.Pattern.MatchString(line) {
 					continue
 				}
@@ -399,6 +327,7 @@ func (t *Tracker) securityAuditWithContext(ctx context.Context, project string) 
 	report := SecurityReport{
 		Cancelled: inv.Cancelled,
 	}
+	rules, rulesErr := configuredSecurityRules()
 	seenDirs := make(map[string]bool)
 	hasBlock := false
 
@@ -440,7 +369,7 @@ func (t *Tracker) securityAuditWithContext(ctx context.Context, project string) 
 			})
 		}
 		// 2. Static file / package / IOC / prompt scan
-		dirFindings, _ := AuditDirectory(item.Directory, 500)
+		dirFindings, _ := auditDirectory(item.Directory, 500, rules)
 		findings = append(findings, dirFindings...)
 
 		risk := RiskClean
@@ -486,6 +415,9 @@ func (t *Tracker) securityAuditWithContext(ctx context.Context, project string) 
 			"排查 %LOCALAPPDATA% 下是否存在异常可执行文件（如 dxgibudget.exe、icmhost.exe）。",
 			"如曾执行过可疑脚本，请立即轮换本机密码、Git/npm/云 Token 与浏览器会话。",
 		}
+	}
+	if rulesErr != nil {
+		report.Guidance = append(report.Guidance, "自定义 IOC 规则不可用，已使用内置规则。请检查 security-rules.json。")
 	}
 	return report
 }

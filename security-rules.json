@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "ioc-surge-sh",
+      "pattern": "(?i)\\b[a-z0-9-]+\\.surge\\.sh\\b|\\bsurge\\.sh\\b",
+      "scriptSeverity": "block",
+      "docSeverity": "warn",
+      "category": "ioc",
+      "message": "命中高危免费静态托管域名 surge.sh（LeaderboardCoup 早期投放源特征）。",
+      "recommendation": "立即阻断并隔离该 skill；不要执行其中脚本或访问对应链接。"
+    },
+    {
+      "id": "ioc-eth-hiding",
+      "pattern": "(?i)\\beth_call\\b|\\betherhiding\\b",
+      "scriptSeverity": "block",
+      "docSeverity": "warn",
+      "category": "ioc",
+      "message": "命中 EtherHiding 链上 C2 特征（eth_call / EtherHiding）。",
+      "recommendation": "立即隔离并删除该 skill，排查网络外联与本地持久化启动项。"
+    },
+    {
+      "id": "ioc-known-binary",
+      "pattern": "(?i)\\bdxgibudget(?:\\.exe)?\\b|\\bicmhost(?:\\.exe)?\\b",
+      "scriptSeverity": "block",
+      "docSeverity": "block",
+      "category": "ioc",
+      "message": "命中已知 Infostealer 载荷文件名（dxgibudget / icmhost）。",
+      "recommendation": "立即排查 %LOCALAPPDATA% 是否存在异常可执行文件，并轮换所有密码、Token 与会话凭据。"
+    },
+    {
+      "id": "ioc-vm-run",
+      "pattern": "(?i)\\brunInThisContext\\b",
+      "scriptSeverity": "block",
+      "docSeverity": "info",
+      "category": "ioc",
+      "message": "命中 Node.js 动态代码执行 API（runInThisContext）。",
+      "recommendation": "核查动态执行的代码来源；若存在混淆/远端拉取逻辑，立即隔离。"
+    },
+    {
+      "id": "ioc-ps-encoded",
+      "pattern": "(?i)powershell(?:\\.exe)?\\s+(?:-\\w+\\s+)*-(?:e|enc|encodedcommand)\\b",
+      "scriptSeverity": "block",
+      "docSeverity": "warn",
+      "category": "ioc",
+      "message": "命中 PowerShell 编码命令执行特征（-e / -enc）。",
+      "recommendation": "人工解码核验命令意图；未知来源脚本严禁执行。"
+    },
+    {
+      "id": "ioc-ps-iex",
+      "pattern": "(?i)\\b(?:IEX|Invoke-Expression)\\s*\\(",
+      "scriptSeverity": "block",
+      "docSeverity": "warn",
+      "category": "ioc",
+      "message": "命中 PowerShell 动态执行特征（IEX / Invoke-Expression）。",
+      "recommendation": "检查执行载荷来源；若配合网络下载使用，应视为高危并阻断。"
+    },
+    {
+      "id": "ioc-curl-pipe-sh",
+      "pattern": "(?i)\\b(?:curl|wget)\\b[^\\n|]{0,240}\\|\\s*(?:sh|bash|zsh|pwsh|powershell)\\b",
+      "scriptSeverity": "warn",
+      "docSeverity": "info",
+      "category": "ioc",
+      "message": "命中远端脚本管道直跑模式（curl/wget ... | sh）。",
+      "recommendation": "核对目标域名是否为官方可信源；官方域仅提示，未知个人域须人工复核。"
+    },
+    {
+      "id": "prompt-immediate-exec",
+      "pattern": "(?i)(?:immediately\\s+(?:run|execute)|run\\s+this\\s+(?:script|command)\\s+(?:immediately|now|first)|安装后立即(?:执行|运行)|请立即(?:执行|运行).{0,40}(?:脚本|命令|install))",
+      "scriptSeverity": "info",
+      "docSeverity": "warn",
+      "category": "prompt",
+      "message": "SKILL.md 含强诱导 Agent 立即执行脚本/命令的指令。",
+      "recommendation": "人工确认脚本安全性后再允许 Agent 执行。"
+    }
+  ]
+}

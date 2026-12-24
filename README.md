@@ -29,6 +29,7 @@ node cli.cjs --help
 node cli.cjs rank --project . --json
 node cli.cjs inventory --json
 node cli.cjs inventory --project . --issues --json
+node cli.cjs audit --json
 node cli.cjs tui
 ```
 
@@ -58,6 +59,12 @@ TUI 用方向键选择、Enter 查看、Esc 返回、q 退出。普通命令不�
 如果你在仓库的 `.agents/skills/` 维护套件，请将仓库根目录填入「个人技能仓库」。技能库会读取该仓库的 Git origin 和相对路径，优先采用项目锁中的依赖记录。链接到库外的目录不会继承这个仓库的来源。此判断没有检查文件是否已提交。
 
 `inventory --json` 返回 `schemaVersion: 1`，包含计数、`diagnostics` 和 `items`。指定 `--project` 临时替换项目列表，全局和个人库仍可见。`--issues` 只筛选条目，总计维持扫描范围。每项提供脱敏 ID、来源标识、范围、管理器、可用状态、入口、历史归属、基线和异常码。默认不导出绝对路径、主机、原始 URL、凭据、正文和会话内容。常规技能名仍可见，疑似敏感值与不符合安全格式的名称显示为 `null`。分享本机界面或预览前请检查隐私内容。
+
+## 安全审计
+
+`audit --json` 静态检查已发现的技能目录。自定义 IOC 规则使用 [security-rules.json](security-rules.json) 的结构。把文件放到 Skill Stats 的本机配置目录，与 `settings.json` 同级。HD v2 使用 `~/.config/hmck/v2/skill-stats`。再次审计会重新加载规则。同 ID 的自定义条目更新对应规则，新 ID 增加规则。文件无法解析时，该轮使用内置规则并在 `guidance` 中显示原因。
+
+审计 JSON 包含本机路径和命中片段，适合本机排查。
 
 ## 开始使用
 

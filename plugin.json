@@ -24,6 +24,7 @@
     "Preview",
     "CopyText",
     "Inventory",
+    "SecurityAudit",
     "InventoryPreview",
     "InventoryDiff",
     "CancelInventory",
@@ -58,7 +59,8 @@
     "commands": [
       "tui",
       "help",
-      "inventory"
+      "inventory",
+      "audit"
     ],
     "provides": "skills",
     "links": [
