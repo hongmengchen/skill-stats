@@ -39,7 +39,7 @@ skill-stats audit --project /work/repo --json
 
 - 返回 `{ scanned, clean, info, warn, block, cancelled, items, guidance }`；每项包含 `risk`（`clean`|`info`|`warn`|`block`）、`directory`、`source`、`manager`、`baseline`、`findings` 与 `recommendations`。
 - 每条 finding 含 `rule`、`severity`、`category`（`source`|`file`|`package`|`ioc`|`prompt`|`lock`）、`file`、`line`、`snippet`、`message`、`recommendation`。
-- **版本说明**：`SecurityAudit` 在 `v2/plugin.json` 中注册，旧版 v1 `plugin.json` 未暴露该方法；调用前若不确定版本，先运行 `skill-stats --help` 确认是否包含 `audit`。
+- **版本说明**：当前 `plugin.json` 与 `v2/plugin.json` 均已注册 `SecurityAudit`；更早版本可能未暴露该命令，调用前可先运行 `skill-stats --help` 确认是否包含 `audit`。
 - 汇报时按 `block` → `warn` → `info` 排序，先给处置建议，不原样复制可疑载荷或大段 `snippet`。
 
 ## 3. 使用排行、历史与预览
