@@ -79,6 +79,15 @@
       <select id="agent-filter" aria-label="Agent 入口"><option value="">全部 Agent</option></select>
       <select id="scope-filter" aria-label="安装范围"><option value="">全部范围</option></select>
       <select id="manager-filter" aria-label="管理工具"><option value="">全部工具</option></select>
+      <select id="host-filter" aria-label="来源主机"><option value="">全部来源</option></select>
+      <select id="check-filter" aria-label="专项检查">
+        <option value="">全部状态</option>
+        <option value="multi-source">同名多来源 / 旧副本</option>
+        <option value="alias-ref">别名 / 引用异常</option>
+        <option value="shared">多 Agent 共用</option>
+        <option value="split">同名未共用</option>
+        <option value="unknown">来源未知 / 未核验</option>
+      </select>
       <label class="issue-toggle"><input type="checkbox" id="issues-only">仅异常</label>
       <button id="reset-filters" hidden>清除筛选</button>
     </section>
@@ -89,6 +98,7 @@
       <div title="本机使用日志中出现过的不同技能名，包含现有技能">历史技能名<strong id="inv-historical">—</strong></div>
       <span class="spacer"></span><span id="scan-root" class="label"></span>
     </section>
+    <div id="check-strip" role="group" aria-label="问题速查" hidden></div>
     <div id="scan-message" role="status" hidden></div>
     <details id="diagnostics" hidden><summary></summary><ul></ul></details>
     <div class="panels">

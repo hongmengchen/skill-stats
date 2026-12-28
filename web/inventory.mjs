@@ -15,6 +15,17 @@ const summaryText = new Map([
   ["pending","待拉取"], ["missing","文件不完整"], ["permission","权限不足"], ["unverified","未核验"],
 ]);
 const scopes = new Map([["global","全局"], ["project","项目"], ["library","个人库"]]);
+const linkLabels = new Map([["direct","真实目录"], ["symlink","符号链接"], ["junction","联接点"]]);
+const hostSpecial = new Map([["__local__","本机目录"], ["__unknown__","来源未知"]]);
+const multiSourceCodes = new Set(["multiple-sources", "conflict", "duplicate"]);
+const aliasRefCodes = new Set(["alias", "reference-missing", "reference-cross", "reference-unknown"]);
+const checkKinds = [
+  ["multi-source", "同名多来源 / 旧副本"],
+  ["alias-ref", "别名 / 引用异常"],
+  ["shared", "多 Agent 共用"],
+  ["split", "同名未共用"],
+  ["unknown", "来源未知 / 未核验"],
+];
 const base = path => path?.split(/[\\/]/).filter(Boolean).at(-1);
 const unique = list => [...new Set(list.filter(Boolean))];
 const sources = item => item.Sources || [];
@@ -26,6 +37,25 @@ const origins = item => unique(sources(item).map(s => s.Origin)).join("、");
 const managers = item => unique([...(item.Manager || unknown).split("、"), ...sources(item).map(s => s.Manager)]);
 const scopeLabel = item => item.Project && item.Scope === "project"
   ? base(item.Project) : scopes.get(item.Scope) || unknown;
+const hostOfRepo = repo => {
+  const value = String(repo || "").trim();
+  const slash = value.indexOf("/");
+  return slash > 0 ? value.slice(0, slash).toLowerCase() : "";
+};
+const hostLabel = h => hostSpecial.get(h) || h;
+const hosts = item => {
+  const found = unique(sources(item).map(s => hostOfRepo(s.Repo)));
+  if (found.length) return found;
+  if (sources(item).some(s => s.Dir)) return ["__local__"];
+  return ["__unknown__"];
+};
+const shortRepo = repo => {
+  const value = String(repo || "").trim();
+  const slash = value.indexOf("/");
+  return slash > 0 ? value.slice(slash + 1) : value;
+};
+const issueCodes = item => (item.Issues || []).map(i => i.Code).filter(Boolean);
+const linkLabel = link => linkLabels.get(link) || "";
 
 function recent(item, stamp) {
   if (!item.Last || !Number.isFinite(Date.parse(item.Last))) return "暂无可识别记录";
@@ -43,10 +73,31 @@ function issues(item) {
 
 export function createInventory({$, invoke, node, stamp, number, preview, updateControls}) {
   const lookup = $("lookup"), agent = $("agent-filter"), scope = $("scope-filter");
-  const manager = $("manager-filter"), only = $("issues-only"), list = $("installations");
+  const manager = $("manager-filter"), host = $("host-filter"), check = $("check-filter");
+  const checkStrip = $("check-strip"), only = $("issues-only"), list = $("installations");
   const facts = $("facts"), empty = $("inv-empty"), status = $("inv-status");
   let report, project, selectedID, exact = "", busy = false, request = 0;
+  let nameIndex = new Map();
   const items = () => report?.Items || [];
+  const otherCopies = item => {
+    const out = new Map();
+    for (const n of names(item)) {
+      for (const other of nameIndex.get(n) || []) {
+        if (other.ID !== item.ID && other.Present) out.set(other.ID, other);
+      }
+    }
+    return [...out.values()];
+  };
+  const matchesCheck = (item, kind) => {
+    if (!kind) return true;
+    const codes = issueCodes(item);
+    if (kind === "multi-source") return codes.some(c => multiSourceCodes.has(c));
+    if (kind === "alias-ref") return codes.some(c => aliasRefCodes.has(c));
+    if (kind === "shared") return entries(item).length >= 2;
+    if (kind === "split") return item.Present && otherCopies(item).length > 0;
+    if (kind === "unknown") return hosts(item).includes("__unknown__") || codes.includes("unknown") || codes.includes("unverified");
+    return true;
+  };
   const root = () => {
     const value = $("project").value.trim();
     return isRoot(value) ? value : "";
@@ -67,13 +118,48 @@ export function createInventory({$, invoke, node, stamp, number, preview, update
 
   function populate() {
     const all = items();
+    nameIndex = new Map();
+    for (const item of all) {
+      if (!item.Present) continue;
+      for (const n of names(item)) {
+        let bucket = nameIndex.get(n);
+        if (!bucket) { bucket = []; nameIndex.set(n, bucket); }
+        if (!bucket.includes(item)) bucket.push(item);
+      }
+    }
     const agents = unique(all.flatMap(i => entries(i).map(e => e.Agent))).sort();
     const projects = unique(all.flatMap(i => [i,...entries(i)].filter(e => e.Scope === "project").map(e => e.Project))).sort();
     options(agent, agents.map(a => [a,a]));
     options(manager, unique(all.flatMap(managers)).sort().map(m => [m,m]));
+    const hostCounts = new Map();
+    for (const item of all) {
+      for (const h of hosts(item)) hostCounts.set(h, (hostCounts.get(h) || 0) + 1);
+    }
+    const rankHost = h => h === "__unknown__" ? 3 : h === "__local__" ? 2 : h === "github.com" ? 1 : 0;
+    const sortedHosts = [...hostCounts.keys()].sort((a, b) => rankHost(a) - rankHost(b) || (hostCounts.get(b) - hostCounts.get(a)) || a.localeCompare(b));
+    options(host, sortedHosts.map(h => [h, `${hostLabel(h)} (${hostCounts.get(h)})`]));
     options(scope, [...scopes, ...projects.map(p => [p,p])]);
     for (const key of ["Skills","Copies","Entrances","Historical"]) {
       $("inv-"+key.toLowerCase()).textContent = report ? number(report[key] || 0) : "—";
+    }
+    checkStrip.hidden = !report || !all.length;
+    checkStrip.replaceChildren();
+    if (report && all.length) {
+      for (const [kind, label] of checkKinds) {
+        const count = all.filter(i => matchesCheck(i, kind)).length;
+        if (!count) continue;
+        const pill = node("button", "", "check-pill");
+        pill.type = "button";
+        pill.dataset.kind = kind;
+        pill.setAttribute("aria-pressed", check.value === kind);
+        pill.append(node("span", label), node("b", number(count)));
+        pill.onclick = () => {
+          check.value = check.value === kind ? "" : kind;
+          render();
+        };
+        checkStrip.append(pill);
+      }
+      if (!checkStrip.childElementCount) checkStrip.hidden = true;
     }
     const diagnostics = $("diagnostics");
     const notes = report?.Diagnostics || [];
@@ -152,29 +238,34 @@ export function createInventory({$, invoke, node, stamp, number, preview, update
   function reset(name = "") {
     exact = name.toLowerCase();
     lookup.value = name;
-    agent.value = scope.value = manager.value = "";
+    agent.value = scope.value = manager.value = host.value = check.value = "";
     only.checked = false;
     selectedID = "";
     list.scrollTop = 0;
   }
   $("reset-filters").onclick = () => { reset(); render(); lookup.focus(); };
   lookup.oninput = () => { exact = ""; render(); };
-  agent.onchange = scope.onchange = manager.onchange = only.onchange = () => render();
+  agent.onchange = scope.onchange = manager.onchange = host.onchange = check.onchange = only.onchange = () => render();
 
   function matches(item, query) {
     if (only.checked && !issues(item).length) return false;
     if (manager.value && !managers(item).includes(manager.value)) return false;
+    if (host.value && !hosts(item).includes(host.value)) return false;
+    if (check.value && !matchesCheck(item, check.value)) return false;
     const inScope = e => !scope.value || scope.value === e.Scope || (e.Scope === "project" && scope.value === e.Project);
     if (agent.value ? !entries(item).some(e => e.Agent === agent.value && inScope(e))
                     : ![item,...entries(item)].some(inScope)) return false;
     if (exact) return names(item).some(n => n === exact || n === exact.split(":").at(-1));
-    return !query || [...names(item), repos(item), item.Distribution, item.SafeSource]
+    return !query || [...names(item), repos(item), ...hosts(item).map(hostLabel), item.Distribution, item.SafeSource]
       .some(s => s?.toLowerCase().includes(query));
   }
 
   function render() {
+    for (const pill of checkStrip.querySelectorAll(".check-pill")) {
+      pill.setAttribute("aria-pressed", check.value === pill.dataset.kind);
+    }
     const query = lookup.value.trim().toLowerCase();
-    $("reset-filters").hidden = !(query || agent.value || scope.value || manager.value || only.checked);
+    $("reset-filters").hidden = !(query || agent.value || scope.value || manager.value || host.value || check.value || only.checked);
     const visible = items().filter(item => matches(item, query));
     const active = visible.find(i => i.ID === selectedID) || (exact && visible.length > 1 ? null : visible[0]);
     $("matches").textContent = report ? (exact ? "同名匹配 · " : "") + visible.length + " 项" : "";
@@ -187,9 +278,19 @@ export function createInventory({$, invoke, node, stamp, number, preview, update
     }
     for (const [key, group] of groups) {
       const heading = node("h3", "", "source-heading");
-      const label = node("span", key, "label");
+      const h = hostOfRepo(key);
+      const displayName = h ? shortRepo(key) : key;
+      const label = node("span", displayName, "label");
       label.title = key;
-      heading.append(label, node("small", group.length));
+      heading.append(label);
+      if (h) {
+        const badge = node("span", h, h === "github.com" ? "host-badge" : "host-badge alt");
+        badge.title = "来源主机：" + h;
+        heading.append(badge);
+      } else if (group.every(i => hosts(i).includes("__local__"))) {
+        heading.append(node("span", "本机", "host-badge"));
+      }
+      heading.append(node("small", group.length));
       list.append(heading);
       for (const item of group) {
         const button = node("button", "", "installation-row");
@@ -197,13 +298,16 @@ export function createInventory({$, invoke, node, stamp, number, preview, update
         button.setAttribute("aria-pressed", item === active);
         button.append(node("strong", item.Name || unknown, "label"));
         const warnings = issues(item);
+        const split = item.Present ? otherCopies(item) : [];
+        const entryCount = entries(item).length;
         if (warnings.length) {
           const summary = summaryText.get(item.Issues?.[0]?.Code) || warnings[0].split(/[，。；：]/)[0];
           button.append(node("span", summary + (warnings.length > 1 ? " +" + (warnings.length-1) : ""), "warning label"));
         } else button.append(node("small", scopeLabel(item), "label"));
         const path = unique(sources(item).map(s => s.Path)).join(" / ");
         const origin = path || base(key);
-        button.append(node("small", [item.Manager || unknown, origin, warnings.length ? scopeLabel(item) : ""].filter(Boolean).join(" · "), "label"),
+        const shareMeta = entryCount >= 2 ? `共用 ${entryCount} 入口` : split.length ? "同名未共用" : "";
+        button.append(node("small", [item.Manager || unknown, origin, shareMeta, warnings.length ? scopeLabel(item) : ""].filter(Boolean).join(" · "), "label"),
           node("small", recent(item, stamp), "label"));
         button.onclick = () => {
           list.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", false);
@@ -249,9 +353,7 @@ export function createInventory({$, invoke, node, stamp, number, preview, update
     facts.scrollTop = 0;
     const title = node("div", "", "title-row");
     title.append(node("h2", item.Name || unknown));
-    const aliases = new Set(names(item));
-    const copies = items().filter(other => other.ID !== item.ID && other.Present &&
-      names(other).some(n => aliases.has(n)));
+    const copies = item.Present ? otherCopies(item) : [];
     if (item.Present) {
       title.append(action("预览 SKILL.md", () => preview(item.Name, item.ID)));
       if (copies.length) title.append(action("对比副本", () => compare(item, copies)));
@@ -272,6 +374,10 @@ export function createInventory({$, invoke, node, stamp, number, preview, update
     if (warnings.length) {
       const block = node("section", "", "advice");
       block.append(node("h3", "异常与建议 · " + warnings.length));
+      const codes = issueCodes(item);
+      if (codes.includes("alias") && codes.some(c => c.startsWith("reference-"))) {
+        block.append(node("p", "当前安装存在别名且套件引用异常，请重点核对相对路径（如 ../成员名/SKILL.md）。"));
+      }
       for (const warning of warnings) block.append(node("p", warning));
       facts.append(block);
     }
@@ -314,10 +420,25 @@ export function createInventory({$, invoke, node, stamp, number, preview, update
       facts.append(record);
     }
     facts.append(node("h3", "本机目录与实际入口 · " + entries(item).length));
+    const listEntries = entries(item);
+    const shareAgents = unique(listEntries.map(e => e.Agent));
+    let shareText = "无 Agent 入口：当前仅存在于库目录或仓库中，未接入任何 Agent。";
+    let shareClass = "share-status";
+    if (copies.length > 0) {
+      shareText = `未完全共用：本机另存在 ${copies.length} 份同名独立副本（真实目录不同），可点击上方「对比副本」核查差异。`;
+      shareClass = "share-status warn";
+    } else if (listEntries.length >= 2) {
+      shareText = `共用同一份文件：${shareAgents.join("、")} 的入口均指向下方同一真实目录。`;
+      shareClass = "share-status ok";
+    } else if (listEntries.length === 1) {
+      const via = linkLabel(listEntries[0].Link);
+      shareText = `单一入口：当前仅 ${listEntries[0].Agent || unknown} 接入此目录${via ? "（" + via + "）" : ""}。`;
+    }
+    facts.append(node("p", shareText, shareClass));
     const locations = [["真实目录", item.Directory]];
     if (item.Project) locations.push(["项目 / 仓库", item.Project]);
-    for (const e of entries(item)) {
-      locations.push([e.Agent || unknown, [scopeLabel(e), e.Path || unknown].join(" · ")]);
+    for (const e of listEntries) {
+      locations.push([e.Agent || unknown, [scopeLabel(e), linkLabel(e.Link), e.Path || unknown].filter(Boolean).join(" · ")]);
     }
     facts.append(fields(locations));
     facts.append(node("small","使用记录仅反映本机调用，无法从当前文件推断历史版本。"));

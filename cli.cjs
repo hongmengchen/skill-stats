@@ -49,7 +49,8 @@ function publicItem(item){
   last,count:count(item.Count),ambiguous:item.Ambiguous===true,
   entries:(item.Entries||[]).map(e=>({
    agent:['Codex','Claude Code','Antigravity','共享'].includes(e.Agent)?e.Agent:'unknown',
-   scope:scope(e.Scope),projectId:e.Project?opaque('project',e.Project):null
+   scope:scope(e.Scope),projectId:e.Project?opaque('project',e.Project):null,
+   link:['direct','symlink','junction'].includes(e.Link)?e.Link:'unknown'
   })),
   issues
  }

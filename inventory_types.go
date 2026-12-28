@@ -20,7 +20,10 @@ type Installation struct {
 	Issues                                         []Issue
 }
 
-type Entrance struct{ Agent, Path, Project, Scope string }
+type Entrance struct {
+	Agent, Path, Project, Scope string
+	Link                        string `json:",omitempty"`
+}
 type Evidence struct {
 	Manager, Repo, Path, Ref, Commit, Hash, Algorithm, Kind, Origin string
 	// Local UI only. Dir is a declared folder, From an unverified hint.

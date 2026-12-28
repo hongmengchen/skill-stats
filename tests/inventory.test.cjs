@@ -132,6 +132,7 @@ test('two agent junctions share one copy and retain both managers',t=>{
   assert.ok(item.issues.includes('managers'),JSON.stringify(report.items))
   assert.deepEqual(item.managers.sort(),['Magpie','Skills CLI'])
   assert.deepEqual(item.entries.map(e=>e.agent).sort(),['Claude Code','Codex'])
+  assert.deepEqual(item.entries.map(e=>e.link),process.platform==='win32'?['junction','junction']:['symlink','symlink'])
   assert.deepEqual(item.sourceIds,[item.sourceId])
   assert.deepEqual(snapshot(),before)
 })

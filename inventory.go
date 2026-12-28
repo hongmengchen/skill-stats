@@ -205,15 +205,17 @@ func (s *scanner) instance(dir, name string) *Installation {
 	return it
 }
 
-func (s *scanner) register(it *Installation, loc location, path string) {
+func (s *scanner) register(it *Installation, loc location, path, link string) {
 	s.paths[pathKey(path)] = it
 	if it.Scope == "" || it.Scope == "library" && loc.agent != "" {
 		it.Scope = loc.scope
 		it.Project = loc.project
 	}
 	if loc.agent != "" {
-		e := Entrance{loc.agent, path, loc.project, loc.scope}
-		if !slices.Contains(it.Entries, e) {
+		e := Entrance{loc.agent, path, loc.project, loc.scope, link}
+		if !slices.ContainsFunc(it.Entries, func(x Entrance) bool {
+			return x.Agent == e.Agent && pathKey(x.Path) == pathKey(e.Path) && x.Scope == e.Scope
+		}) {
 			it.Entries = append(it.Entries, e)
 		}
 	}

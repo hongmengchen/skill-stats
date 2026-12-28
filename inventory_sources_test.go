@@ -128,9 +128,11 @@ func TestSourceMagpieRecords(t *testing.T) {
 		{"name":"demo-x","missing":["demo-secret"],"hash":"`+sum+`"},
 		{"name":"demo-folder","source":{"kind":"folder","dir":"C:\\demo-root\\demo-kit","repo":"demo-org/demo-kit"},"from":"https://demo-user:demo-secret@git.example.invalid/demo-org/demo-kit?token=demo-secret"},
 		{"name":"demo-hint","from":"demo-org/demo-kit","agents":null,"missing":true},
-		{"name":"demo-other","source":{"kind":"folder","dir":"https://demo-secret@git.example.invalid/demo-kit","path":"../demo-secret","ref":"main?key=demo-secret"},"from":"file:///demo-secret"}
+		{"name":"demo-other","source":{"kind":"folder","dir":"https://demo-secret@git.example.invalid/demo-kit","path":"../demo-secret","ref":"main?key=demo-secret"},"from":"file:///demo-secret"},
+		{"name":"demo-gl","source":{"kind":"gitlab","repo":"https://git.example.invalid/demo-org/demo-gl.git"}},
+		{"name":"demo-gt","source":{"kind":"gitea","repo":"https://git.example.invalid/demo-org/demo-gt.git"}}
 	]}`)
-	if len(issues) != 0 || len(r) != 6 {
+	if len(issues) != 0 || len(r) != 8 {
 		t.Fatalf("records %d issues %v", len(r), issues)
 	}
 	want := Evidence{Manager: "Magpie", Origin: "library.json", Kind: "git", Repo: "git.example.invalid:2222/demo-org/demo-kit", Path: "skills/demo-use", Ref: "demo-main", Commit: "123abcdef", Hash: sum, Algorithm: "magpie-sha256"}
@@ -145,6 +147,9 @@ func TestSourceMagpieRecords(t *testing.T) {
 	}
 	if !r[4].Missing || r[4].Evidence.From != "demo-org/demo-kit" || r[4].Evidence.Repo != "" || r[5].Evidence.Dir != "" {
 		t.Fatalf("hint: %+v", r[4:])
+	}
+	if r[6].Evidence.Repo != "git.example.invalid/demo-org/demo-gl" || r[7].Evidence.Repo != "git.example.invalid/demo-org/demo-gt" {
+		t.Fatalf("gitlab/gitea: %+v", r[6:8])
 	}
 }
 
