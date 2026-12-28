@@ -1,7 +1,7 @@
 name: Windows
 on:
   push:
-    branches: [main, 'refactor/tauri-v2']
+    branches: [main]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -22,9 +22,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Test and build native Rust backend
         run: |
@@ -34,107 +31,49 @@ jobs:
           if ($LASTEXITCODE) { throw "native cargo build failed" }
           New-Item -ItemType Directory -Force native/dist | Out-Null
           Copy-Item -Force native/target/release/skill-stats-native.exe native/dist/skill-stats.exe
-          $ver = & native/dist/skill-stats.exe --version --json | ConvertFrom-Json
-          $manifest = Get-Content v2/plugin.json -Raw | ConvertFrom-Json
-          if ($LASTEXITCODE -or $ver.id -ne $manifest.id -or $ver.version -ne $manifest.version) { throw "native version mismatch" }
-      - run: go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico assets/icon.ico -o icon_windows_amd64.syso
-      - run: go vet ./...
-      - run: go test ./...
-      - run: go test -tags plugin ./...
-      - run: go mod verify
-      - run: node --test tests/ranking.test.mjs tests/preview-backend.test.cjs
-      - run: go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stats.exe .
-      - run: go build -tags plugin -trimpath -ldflags="-s -w" -o stats-worker.exe .
-      - run: node --test tests/inventory.test.cjs
-      - name: Package installer and plugin
+      - name: Run CLI, RPC, and ranking tests
         run: |
-          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
-          if (!(Test-Path $nsis)) { choco install nsis -y --no-progress }
-          & $nsis installer.nsi
-          if ($LASTEXITCODE) { throw "NSIS failed" }
-          New-Item release -ItemType Directory
-          Copy-Item skill-stats.exe,Skill-Stats-Setup-*.exe release
-          python -m zipfile -c release/skill-stats-plugin.zip plugin.json backend.cjs stats-worker.exe web runtime cli.cjs skill-stats.cmd
-          if ($LASTEXITCODE) { throw "zip failed" }
+          node --test tests/ranking.test.mjs tests/inventory.test.cjs
+          if ($LASTEXITCODE) { throw "node tests failed" }
+      - name: Package universal plugin ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = Get-Content v2/plugin.json -Raw | ConvertFrom-Json
+          $stage = Join-Path $env:RUNNER_TEMP 'pkg-stage'
+          New-Item -ItemType Directory -Force $stage,release | Out-Null
+          Copy-Item v2/plugin.json (Join-Path $stage 'plugin.json')
+          Copy-Item native/dist/skill-stats.exe (Join-Path $stage 'skill-stats.exe')
+          Copy-Item LICENSE (Join-Path $stage 'LICENSE')
+          Copy-Item web (Join-Path $stage 'ui') -Recurse
+          $zipPath = Join-Path (Resolve-Path release).Path "$($m.id)-plugin.zip"
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Algorithm SHA256 $zipPath).Hash.ToLower()
+          $info = [ordered]@{
+            id = $m.id
+            name = $m.name
+            version = $m.version
+            sha256 = $hash
+            permissions = $m.permissions
+            protocol = 2
+            platform = 'win32-x64'
+          }
+          $info | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "release/$($m.id).json" -Encoding UTF8
       - name: Universal package contract
         shell: pwsh
         run: |
-          $m=Get-Content plugin.json -Raw|ConvertFrom-Json
-          $zip=Get-ChildItem -Path . -Recurse -Filter "$($m.id)-plugin.zip" | Select-Object -First 1
-          if(!$zip){ throw 'Universal zip missing' }
-          Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$env:RUNNER_TEMP/portable"
-          $v=node "$env:RUNNER_TEMP/portable/cli.cjs" --version --json | ConvertFrom-Json
-          if ($LASTEXITCODE -or $v.version -ne $m.version -or $v.id -ne $m.id) {throw 'CLI version mismatch'}
-          node "$env:RUNNER_TEMP/portable/cli.cjs" --help
-          if ($LASTEXITCODE) {throw 'CLI help failed'}
-      - name: Verify the two installed applications together
-        timeout-minutes: 20
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
           $ErrorActionPreference = 'Stop'
-          $source = Join-Path $env:RUNNER_TEMP 'sessions-source'
-          $packages = Join-Path $env:RUNNER_TEMP 'sessions-package'
-          New-Item -ItemType Directory -Force $packages | Out-Null
-          gh release download v1.8.4 -R hongmengchen/harness-sessions --pattern 'Harness-Sessions-Setup-1.8.4.exe' -D $packages 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            $digest = gh api repos/hongmengchen/harness-sessions/releases/tags/v1.8.4 --jq '.assets[] | select(.name == "Harness-Sessions-Setup-1.8.4.exe") | .digest'
-            if ("sha256:$((Get-FileHash "$packages/Harness-Sessions-Setup-1.8.4.exe").Hash)" -ne $digest) { throw 'Session installer digest mismatch' }
-          } else {
-            git clone --quiet https://github.com/hongmengchen/harness-sessions.git $source
-            if ($LASTEXITCODE) { throw 'Cannot clone Sessions' }
-            git -C $source fetch --quiet origin release/session-jump-1.8.4
-            git -C $source checkout --quiet b134e9746cf07867a5b7e1b8641e38b461eb4112
-            if ($LASTEXITCODE) { throw 'Cannot checkout reviewed Sessions commit' }
-            Push-Location $source
-            try {
-              npm ci --no-audit --no-fund
-              if ($LASTEXITCODE) { throw 'Sessions dependencies failed' }
-              npm run dist
-              if ($LASTEXITCODE) { throw 'Sessions build failed' }
-              Copy-Item 'release/Harness-Sessions-Setup-1.8.4.exe' $packages
-            } finally { Pop-Location }
-          }
-          foreach ($installer in @("$packages/Harness-Sessions-Setup-1.8.4.exe",(Get-Item 'release/Skill-Stats-Setup-*.exe').FullName)) {
-            $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
-            if ($process.ExitCode) { throw 'Installer failed' }
-          }
-          Get-Process -Name 'Harness Sessions','skill-stats' -ErrorAction SilentlyContinue | Stop-Process -Force
-          node tests/installed-e2e.cjs
-          if ($LASTEXITCODE) { throw 'Standalone cross-app test failed' }
-          foreach ($uninstaller in @("$env:LOCALAPPDATA/Programs/Skill Stats/Uninstall.exe", "$env:LOCALAPPDATA/Programs/harness-sessions/Uninstall Harness Sessions.exe")) {
-            if (!(Test-Path $uninstaller)) { throw 'Missing uninstaller' }
-            $process = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
-            if ($process.ExitCode -or (Test-Path $uninstaller)) { throw 'Uninstall failed' }
-          }
-      - name: Current-user installation smoke test
-        run: |
-          $setup = (Get-Item release/*-Setup-*.exe).FullName
-          $name = 'Skill Stats'
-          $dir = "$env:LOCALAPPDATA\Programs\${go?'Skill Stats':load(k)}"
-          function Install-And-Check($installer) {
-            $p = Start-Process $installer -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden
-            if ($p.ExitCode) { throw "Installer failed" }
-            $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter "skill-stats.exe" -Recurse | Select-Object -First 1
-            if (!$exe) { throw "Missing executable" }
-            $script:dir = $exe.DirectoryName
-            $app = Start-Process $exe.FullName -PassThru -WindowStyle Hidden
-            Start-Sleep 6
-            $live = Get-Process -Name $exe.BaseName -ErrorAction SilentlyContinue
-            if (!$live) { throw "App quit during startup" }
-            $live | Stop-Process -Force
-            Start-Sleep 2
-          }
-          Install-And-Check $setup
-          $uninstaller = Get-ChildItem $dir -Filter 'Uninstall*.exe' | Select-Object -First 1
-          Start-Process $uninstaller.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait
-          Start-Sleep 5
-          if (Test-Path $uninstaller.FullName) { throw "Uninstall failed" }
+          $m = Get-Content v2/plugin.json -Raw | ConvertFrom-Json
+          $zip = Join-Path (Resolve-Path release).Path "$($m.id)-plugin.zip"
+          $portable = Join-Path $env:RUNNER_TEMP 'portable'
+          Expand-Archive -LiteralPath $zip -DestinationPath $portable -Force
+          $v = & (Join-Path $portable 'skill-stats.exe') --version --json | ConvertFrom-Json
+          if ($LASTEXITCODE -or $v.version -ne $m.version -or $v.id -ne $m.id) { throw 'CLI version mismatch' }
+          & (Join-Path $portable 'skill-stats.exe') --help
+          if ($LASTEXITCODE) { throw 'CLI help failed' }
       - name: Checksums
         run: |
-          Get-ChildItem release -File | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content SHA256SUMS.txt
-          Move-Item SHA256SUMS.txt release/
+          Get-ChildItem release -File | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content release/SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x64

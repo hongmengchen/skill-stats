@@ -5,13 +5,11 @@ import {createOwned} from './owned.mjs';
 const $ = id => document.getElementById(id);
 const tauri = !!window.__TAURI_INTERNALS__;
 const desktop = tauri || !window.desk;
-const {Call} = tauri || window.desk ? {} : await import("/wails/runtime.js");
 async function invoke(method, ...args) {
-  if (Call) return Call.ByName("main.Tracker." + method, ...args);
   if (tauri && method === "CopyText") {
     const [text] = args;
     if (typeof text !== "string" || new TextEncoder().encode(text).length > 1024 * 1024) throw Error("复制内容无效或过大");
-    // WebView clipboard writes are user gestures. The Go service has no clipboard access.
+    // WebView clipboard writes are user gestures.
     return navigator.clipboard.writeText(text);
   }
   if (!window.desk?.invoke) throw Error("宿主服务未就绪，请刷新。");
@@ -49,7 +47,6 @@ const agentId = {"Codex":"codex","Claude Code":"claude",Antigravity:"antigravity
 let grouped = true;
 let agent = "", selected = "", ranks = [], filter;
 let reports = "", generation = 0, historyID = 0;
-let standaloneSessions = false;
 function notice(message) {
   $("notice").textContent = message;
   $("notice").hidden = !message;
@@ -169,14 +166,14 @@ async function showDetail(rank, button) {
         icon.src=agentId[row.Agent]+".png";
         icon.alt=row.Agent;
         icon.title=row.Agent;
-        const canOpen = !!window.desk?.route || standaloneSessions;
+        const canOpen = !!window.desk?.route;
         const title=node(canOpen?"button":"span",row.Title||"未命名会话","label");
         title.title=title.textContent;
         if(canOpen){
           title.title+=" · 查看会话";
-          title.onclick=()=> (window.desk?.route
-            ? invoke("ResolveSession",filter,selected,row.index).then(id=>window.desk.route("session",{id,agent:agentId[row.Agent]}))
-            : invoke("OpenSession",filter,selected,row.index)).catch(err=>notice("无法打开会话。请确认已安装并启用最新的 Harness Sessions。"+String(err)));
+          title.onclick=()=>invoke("ResolveSession",filter,selected,row.index)
+            .then(id=>window.desk.route("session",{id,agent:agentId[row.Agent]}))
+            .catch(err=>notice("无法打开会话。请确认已安装并启用最新的 Harness Sessions。"+String(err)));
         }
         const info=node("small",[row.Project||"无项目", grouped?number(row.uses)+" 次使用":row.Source].join(" · "),"label");
         info.title=info.textContent;
@@ -243,7 +240,6 @@ async function scan() {
   inventory.invalidate();
   $("status").textContent = "正在扫描本地会话…";
   try {
-    if (Call) standaloneSessions = await invoke('SessionsAvailable').catch(() => false);
     await load();
     if (tauri) {
       readingLogs = Symbol();
@@ -297,57 +293,22 @@ $("search").oninput = renderRanking;
 $("sort").onchange = () => { renderRanking(); $("ranking").scrollTop=0; };
 $("refresh").onclick = () => !$("owned").hidden ? owned.refresh() : !$("inventory").hidden ? inventory.open(true) : scan();
 const fields = {cx:"Codex", cc:"Claude", ag:"Antigravity", projects:"Projects", repositories:"Repositories", magpie:"Magpie", theme:"Theme"};
-const updater = (method, ...args) => Call.ByName("main.Updater." + method, ...args);
-let available = "";
-let installing = false;
-$("config").oncancel = e => {
-  if (installing) e.preventDefault();
-};
 $("check").onclick = async () => {
   const button = $("check");
   const status = $("updateStatus");
   button.disabled = true;
   try {
-    if (available || tauri) {
-      if (Object.entries(fields).some(([id,key]) => $(id).value.trim() !== (prefs[key] || (id === "theme" ? "system" : "")))) {
-        status.textContent = "数据目录有未保存的修改，请先保存或取消修改再更新。";
-        return;
-      }
-      if (tauri) {
-        status.textContent = "正在请求宿主检查更新…";
-        const result = await invoke("$update");
-        status.textContent = (typeof result === "string" ? result : result?.message) || "已交由宿主处理更新。";
-        return;
-      }
-      installing = true;
-      for (const control of $("paths").elements) control.disabled = true;
-      status.textContent = "正在下载并校验 " + available + "，完成后将自动重启…";
-      await updater("Install",available);
+    if (Object.entries(fields).some(([id,key]) => $(id).value.trim() !== (prefs[key] || (id === "theme" ? "system" : "")))) {
+      status.textContent = "数据目录有未保存的修改，请先保存或取消修改再更新。";
       return;
     }
-    status.textContent = "正在检查 GitHub 发布版本…";
-    $("releaseInfo").hidden=true;
-    available = await updater("Check");
-    status.textContent = available
-      ? "发现 " + available + "。更新后将重启应用，并在原目录保留旧版备份。"
-      : "已是最新版本。";
-    if (available) {
-      $("releaseInfo").hidden=false;
-      $("releaseVersion").textContent=$("version").textContent+" → "+available;
-      $("releaseNotes").textContent=(await updater("Notes",available).catch(()=>"")).replace(/^## +/gm,"")||"此版本暂无说明，可联网查看完整发布页。";
-      const tag=available;
-      $("releaseLink").onclick=()=>updater("OpenRelease",tag).catch(error);
-      button.textContent = "下载并重启";
-      button.classList.add("primary");
-    }
+    status.textContent = "正在请求宿主检查更新…";
+    const result = await invoke("$update");
+    status.textContent = (typeof result === "string" ? result : result?.message) || "已交由宿主处理更新。";
   } catch (err) {
-    installing = false;
-    for (const control of $("paths").elements) control.disabled = false;
     status.textContent = err.message || String(err);
-    available = "";
     button.textContent = "重新检查";
-    button.classList.remove("primary");
-  } finally { button.disabled = installing; }
+  } finally { button.disabled = false; }
 };
 $("settings").onclick = async () => {
   try { await load(); } catch {
@@ -357,7 +318,6 @@ $("settings").onclick = async () => {
   }
   for (const [id,key] of Object.entries(fields)) $(id).value = prefs[key] || (id === "theme" ? "system" : "");
   $("settings-error").hidden = true;
-  if (Call) updater("Version").then(v => $("version").textContent = v).catch(error);
   $("config").showModal();
 };
 $("cancel").onclick = () => $("config").close();

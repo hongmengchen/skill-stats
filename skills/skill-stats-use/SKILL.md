@@ -7,7 +7,7 @@ metadata:
 
 # Skill Stats CLI
 
-通过 `skill-stats` 或 `node <tool-root>/cli.cjs` 调用（需要 Node.js 24，且同目录存在 `stats-worker.exe` 或通过环境变量 `SKILL_STATS_WORKER` 指定可信构建产物）。CLI 启动 worker 时自动设置 `HMCK_DISABLE_STATS_INDEX=1`（不写入 SQLite 磁盘索引）；v2 协议默认使用 `~/.config/hmck/v2` 作为 `HMCK_V2_ROOT`。不要在非交互环境启动 `tui`。
+通过纯 Rust 原生二进制 `skill-stats.exe`（位于插件包根目录，无 Node.js 运行时依赖）调用。无参数启动时作为 Harness Desk v2 JSON-lines RPC 后端运行；传入子命令时以 CLI 模式运行。默认使用 `~/.config/hmck/skill-stats/`，设置 `HMCK_V2_ROOT` 为绝对路径时隔离到 `<HMCK_V2_ROOT>/skill-stats/`。当前原生 CLI 的 `tui` 子命令暂未实现（会退出 `2`）。
 
 ## 硬约束
 
@@ -39,7 +39,7 @@ skill-stats audit --project /work/repo --json
 
 - 返回 `{ scanned, clean, info, warn, block, cancelled, items, guidance }`；每项包含 `risk`（`clean`|`info`|`warn`|`block`）、`directory`、`source`、`manager`、`baseline`、`findings` 与 `recommendations`。
 - 每条 finding 含 `rule`、`severity`、`category`（`source`|`file`|`package`|`ioc`|`prompt`|`lock`）、`file`、`line`、`snippet`、`message`、`recommendation`。
-- **版本说明**：当前 `plugin.json` 与 `v2/plugin.json` 均已注册 `SecurityAudit`；更早版本可能未暴露该命令，调用前可先运行 `skill-stats --help` 确认是否包含 `audit`。
+- **版本说明**：v2.2.0 起仅维护纯 Rust + Tauri v2 实现（`v2/plugin.json` 注册全部方法与 `SecurityAudit`）；调用前可运行 `skill-stats.exe --help` 确认子命令。
 - 汇报时按 `block` → `warn` → `info` 排序，先给处置建议，不原样复制可疑载荷或大段 `snippet`。
 
 ## 3. 使用排行、历史与预览
@@ -63,8 +63,8 @@ skill-stats preview --skill git-commit --json
 | 码 | 含义 | 处理 |
 | --- | --- | --- |
 | `0` | 成功 | 汇总结果 |
-| `1` | 运行错误（worker 异常、缺 `stats-worker.exe` 或方法不可用） | 检查 stderr 与 worker 路径 |
-| `2` | 用法错误（缺 `--skill`、非法日期、`inventory` 多余参数或非 TTY `tui`） | 核对 `--help` 和参数约束 |
+| `1` | 运行错误（I/O、设置或底层扫描失败） | 检查 stderr 与目录权限 |
+| `2` | 用法错误（缺 `--skill`、非法日期、`inventory` 多余参数或 `tui` 不可用） | 核对 `--help` 和参数约束 |
 | `130` | 被中断或 `inventory` 被取消 | 如需完整结果可重新运行 |
 
 ## 5. 仅桌面 UI 提供的能力

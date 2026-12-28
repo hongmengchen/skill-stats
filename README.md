@@ -22,20 +22,19 @@
 
 ## 终端和脚本
 
-下载 [Windows x64 通用包](https://github.com/hongmengchen/skill-stats/releases/latest/download/skill-stats-plugin.zip)，对照 SHA256SUMS.txt 校验后解压。独立终端需要 Node.js 24，可直接运行同名 .cmd。Desk 内的 TUI 也需要 PATH 中的 Node.js 24。安装桌面应用仍可使用原安装器。
+下载 [Windows x64 插件包](https://github.com/hongmengchen/skill-stats/releases/latest/download/skill-stats-plugin.zip)，对照 SHA256 校验后解压。后端与 CLI 已重构为纯 Rust 单一二进制 `skill-stats.exe`，**不再需要 Node.js 运行时**。
 
 ```powershell
-node cli.cjs --help
-node cli.cjs rank --project . --json
-node cli.cjs inventory --json
-node cli.cjs inventory --project . --issues --json
-node cli.cjs audit --json
-node cli.cjs tui
+.\skill-stats.exe --help
+.\skill-stats.exe rank --project . --json
+.\skill-stats.exe inventory --json
+.\skill-stats.exe inventory --project . --issues --json
+.\skill-stats.exe audit --json
 ```
 
-支持 rank、history --skill NAME、preview --skill NAME。按 --agent codex、claude 或 antigravity、--start 和 --end 日期、--project 完整路径筛选。历史默认不导出完整路径和会话标识。
+支持 `rank`、`history --skill NAME`、`preview --skill NAME`、`inventory --json [--project DIR] [--issues]`、`audit --json [--project DIR]`、`--version [--json]`。按 `--agent codex`、`claude` 或 `antigravity`、`--start` 和 `--end` 日期、`--project` 目录筛选。
 
-TUI 用方向键选择、Enter 查看、Esc 返回、q 退出。普通命令不提示输入，`--json` 只向 stdout 输出结果。错误写入 stderr，退出码 0 表示成功、1 表示执行失败、2 表示用法错误、130 表示取消。取消等待不会撤销已提交给共享后台的操作。
+普通命令不提示输入，`--json` 只向 stdout 输出结果。错误写入 stderr，退出码 `0` 表示成功、`1` 表示执行失败、`2` 表示用法错误、`130` 表示取消。当前原生 CLI 暂不支持 `tui`（返回退出码 `2`）。
 
 ## 我的技能
 
@@ -118,25 +117,23 @@ Agent 图标仅用于识别数据源。Codex 图标来自 OpenAI.Codex Windows �
 
 ## 本地构建
 
-需要 Go 1.26.1 或更高版本和 WebView2。前端资源直接嵌入 Go 程序。
+后端与 CLI 为纯 Rust（`native/`），桌面外壳为 Tauri v2（`src-tauri/`）。旧 v1 Wails Go 实现已移除。
 
 ```powershell
-go test ./...
-go test -tags plugin ./...
-go vet ./...
-go build -tags plugin -trimpath -ldflags="-s -w" -o stats-worker.exe .
+cargo test --locked --manifest-path native/Cargo.toml
+cargo build --release --locked --manifest-path native/Cargo.toml
+New-Item -ItemType Directory -Force native/dist | Out-Null
+Copy-Item -Force native/target/release/skill-stats-native.exe native/dist/skill-stats.exe
 node --test tests/ranking.test.mjs tests/inventory.test.cjs
-go build -trimpath -tags production -ldflags="-s -w -H windowsgui" -o skill-stats.exe .
-.\skill-stats.exe
 ```
 
-桌面窗口使用 [Wails](https://wails.io/)。安装包使用 NSIS 构建。
+CLI 和插件测试默认使用 `native/dist/skill-stats.exe`。构建到其他位置时，可用 `SKILL_STATS_WORKER` 指定本机可信的构建产物。详见[技能库验收报告](docs/inventory-acceptance.md)。
 
-CLI 和插件测试默认使用同目录的 worker。构建到其他位置时，可用 `SKILL_STATS_WORKER` 指定本机可信的构建产物。详见[技能库验收报告](docs/inventory-acceptance.md)。
+v2 使用 `v2/plugin.json` 作为包根目录的清单，把 `web/` 复制为 `ui/`，打包产物仅含 `plugin.json`、`skill-stats.exe`、`ui/` 和 `LICENSE`。发布新版本时，同步更新 `v2/plugin.json`、`native/Cargo.toml`、`native/Cargo.lock`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 和 `src-tauri/tauri.conf.json` 的版本号。
 
-v2 使用 `v2/plugin.json` 作为包根目录的清单，把 `web/` 复制为 `ui/`。GUI 经宿主直接调用 `stats-worker.exe`，更新操作由宿主处理。CLI 和 TUI 仍需要 `cli.cjs`、`backend.cjs`、`runtime/terminal.cjs` 和同一份 worker。已安装 Playwright 和 Chromium 时，执行 `node tests/ui-v2.cjs` 可在临时目录验证这套布局、真实 worker 和模拟宿主下的页面交互。
+### 共享主题
 
-发布新版本时，同步更新 `plugin.json`、`update.go` 和 `installer.nsi` 的版本号。
+`web/theme.css` 由 Harness Core 的 theme 包生成，独立版和 HD 插件共用该文件。
 
 ## 参考项目
 
@@ -151,7 +148,3 @@ v2 使用 `v2/plugin.json` 作为包根目录的清单，把 `web/` 复制为 `u
 本项目采用 [MIT License](LICENSE)。第三方依赖遵循各自的许可证。
 
 发布统一使用 [Release channels](.github/workflows/release.yml)。参见 [渠道和版本规则](https://github.com/hongmengchen/harness-desk/blob/main/distribution/README.md)。
-
-### 共享主题
-
-`web/theme.css` 由 Harness Core 的 theme 包生成，独立版和 HD 插件共用该文件。升级 Go 模块后执行 `go generate .` 更新，再用 `go test ./...` 检查主题版本和统计结果。

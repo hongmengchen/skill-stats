@@ -21,6 +21,6 @@
 
 ## 插件契约（HD v2）
 
-- 前端 `window.desk.invoke('x')` 调用的每个方法，必须同时出现在 `v2/plugin.json` 的 `methods`，并在后端有真实实现（Go 服务按 `case "x":` 分发）。三者不一致会被 `preflight` 拦截。
+- 前端 `window.desk.invoke('x')` 调用的每个方法，必须同时出现在 `v2/plugin.json` 的 `methods`，并在后端有真实实现（Rust 服务 `native/src/rpc.rs` 按 `"x" =>` 分发）。三者不一致会被 `preflight` 拦截。
 - 插件 GUI 运行在无 `allow-forms` 的 iframe 沙箱中：**禁止** `<form>` / `type="submit"`，统一用 `type="button"` + `onClick`。
 - 发版前先跑静态预检：`node ..\harness-core\v2\preflight.cjs --root ..`。

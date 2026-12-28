@@ -34,10 +34,35 @@ pub fn is_reparse_point(meta: &Metadata) -> bool {
 }
 
 pub fn is_junction(path: &Path, meta: &Metadata) -> bool {
-    if meta.file_type().is_symlink() {
-        return false;
+    #[cfg(windows)]
+    {
+        if !is_reparse_point(meta) {
+            return false;
+        }
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FindClose, FindFirstFileW, WIN32_FIND_DATAW,
+        };
+        const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003;
+        let wide: Vec<u16> = path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut data: WIN32_FIND_DATAW = unsafe { std::mem::zeroed() };
+        let handle = unsafe { FindFirstFileW(wide.as_ptr(), &mut data) };
+        if handle == INVALID_HANDLE_VALUE {
+            return false;
+        }
+        unsafe { FindClose(handle) };
+        data.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT
     }
-    is_reparse_point(meta) && fs::read_link(path).is_ok()
+    #[cfg(not(windows))]
+    {
+        let _ = (path, meta);
+        false
+    }
 }
 
 pub fn is_linked(path: &Path, meta: &Metadata) -> bool {
