@@ -204,7 +204,7 @@ func magpieRecord(raw json.RawMessage, origin string) (installRecord, bool) {
 	r.Evidence = recordEvidence("Magpie", origin, s.Kind, s.Path, s.Ref, m.Commit)
 	r.Evidence.Dir = recordDir(s.Dir)
 	r.Evidence.From = recordHint(m.From)
-	if s.Kind == "github" || s.Kind == "git" || s.Kind == "" {
+	if s.Kind == "github" || s.Kind == "gitlab" || s.Kind == "gitea" || s.Kind == "git" || s.Kind == "" {
 		r.Evidence.Repo = normalizeRepo(s.Repo)
 	}
 	algorithm := "magpie-sha256"

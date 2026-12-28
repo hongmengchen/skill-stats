@@ -69,7 +69,14 @@ func (s *scanner) discover(loc location) {
 			return
 		}
 		path := filepath.Join(loc.path, child.Name())
-		linked := child.Type()&os.ModeSymlink != 0 || isJunction(path, child.Type())
+		junction := isJunction(path, child.Type())
+		linked := child.Type()&os.ModeSymlink != 0 || junction
+		linkKind := "direct"
+		if junction {
+			linkKind = "junction"
+		} else if linked {
+			linkKind = "symlink"
+		}
 		if strings.HasPrefix(child.Name(), ".") || (!child.IsDir() && !linked) {
 			continue
 		}
@@ -78,7 +85,7 @@ func (s *scanner) discover(loc location) {
 			it := s.instance(path, child.Name())
 			it.Directory = dir
 			it.issue(problem.Code, problem.Message)
-			s.register(it, loc, path)
+			s.register(it, loc, path, linkKind)
 			continue
 		}
 		fi, err := os.Lstat(filepath.Join(dir, "SKILL.md"))
@@ -104,7 +111,7 @@ func (s *scanner) discover(loc location) {
 		default:
 			it.Present = true
 		}
-		s.register(it, loc, path)
+		s.register(it, loc, path, linkKind)
 	}
 }
 
