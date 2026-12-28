@@ -3,25 +3,27 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const os=require('node:os')
 const path=require('node:path')
-const {spawnSync}=require('node:child_process')
-const adapter=require('../cli.cjs')
-const manifest=require('../plugin.json')
+const {spawn,spawnSync}=require('node:child_process')
+const {createInterface}=require('node:readline')
+const manifest=require('../v2/plugin.json')
 const root=path.resolve(__dirname,'..')
-const worker=path.resolve(process.env.SKILL_STATS_WORKER||path.join(root,'stats-worker.exe'))
+const binary=path.resolve(process.env.SKILL_STATS_WORKER||path.join(root,'native','dist','skill-stats.exe'))
 const timestamp='2026-06-01T10:00:00Z'
 const remote='https://demo-user:demo-credential@git.example.invalid/demo-team/demo-private.git'
 
 function fixture(t){
   const home=fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()),'demo-inventory-'))
-  t.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:3}))
+  const cleanups=[]
+  t.after(async()=>{
+    for(const fn of cleanups.reverse())await fn()
+    fs.rmSync(home,{recursive:true,force:true,maxRetries:5,retryDelay:50})
+  })
   const project=path.join(home,'demo-project')
   fs.mkdirSync(project)
-  // Do not inherit any real agent, XDG, Node preload or profile settings.
   const env={
     HOME:home,USERPROFILE:home,APPDATA:home,LOCALAPPDATA:home,TEMP:home,TMP:home,TMPDIR:home,
     CODEX_HOME:path.join(home,'.codex'),CLAUDE_CONFIG_DIR:path.join(home,'.claude'),
-    GEMINI_CLI_HOME:home,XDG_CONFIG_HOME:path.join(home,'.config'),XDG_STATE_HOME:path.join(home,'.state'),
-    SKILL_STATS_WORKER:worker
+    GEMINI_CLI_HOME:home,XDG_CONFIG_HOME:path.join(home,'.config'),XDG_STATE_HOME:path.join(home,'.state')
   }
   if(process.platform==='win32')env.SystemRoot=process.env.SystemRoot
   function write(rel,data){
@@ -37,7 +39,8 @@ function fixture(t){
     })
   }
   function cli(args,code=0,overrides={}){
-    const result=spawnSync(process.execPath,[path.join(root,'cli.cjs'),...args,'--json'],{
+    assert.ok(fs.existsSync(binary),'Build the native binary first or set SKILL_STATS_WORKER')
+    const result=spawnSync(binary,[...args,'--json'],{
       cwd:project,env:{...env,...overrides},encoding:'utf8',windowsHide:true,timeout:15000
     })
     assert.ifError(result.error)
@@ -52,20 +55,53 @@ function fixture(t){
     return data
   }
   async function plugin(){
-    assert.ok(fs.existsSync(worker),'Build the plugin worker first or set SKILL_STATS_WORKER')
-    const methods=new Map()
-    // Only the worker launched here receives this disposable profile.
-    const original=process.env
-    try{
-      process.env=env
-      const close=await require('../backend.cjs').start({terminal:true,handle:(key,fn)=>methods.set(key,fn)})
-      t.after(close)
-    }finally{process.env=original}
-    for(const key of ['Inventory','InventoryPreview','InventoryDiff','CancelInventory','Scan',
-      'LoadSettings','SaveSettings','GetStats','GetHistory','Preview','ResolveSession']){
-      assert.ok(manifest.methods.includes(key)&&methods.has(key),key)
+    assert.ok(fs.existsSync(binary),'Build the native binary first or set SKILL_STATS_WORKER')
+    const child=spawn(binary,[],{
+      cwd:project,env:{...env,HMCK_DISABLE_STATS_INDEX:'1'},stdio:['pipe','pipe','ignore'],windowsHide:true
+    })
+    const pending=new Map()
+    let seq=0
+    const rl=createInterface({input:child.stdout})
+    let closed=false
+    const done=new Promise(resolve=>child.once('close',()=>{closed=true;resolve()}))
+    const stop=async()=>{
+      for(const job of pending.values())job.reject(new Error('worker stopped'))
+      pending.clear()
+      rl.close()
+      child.stdin.end()
+      if(!closed){
+        child.kill()
+        await done
+      }
+      child.stdin.destroy()
+      child.stdout.destroy()
     }
-    return (key,...args)=>methods.get(key)(null,...args)
+    cleanups.push(stop)
+    rl.on('line',line=>{
+      const msg=JSON.parse(line)
+      if(msg.action==='copy'){
+        child.stdin.write(JSON.stringify({protocol:2,id:msg.id,value:true})+'\n')
+        return
+      }
+      const job=pending.get(msg.id)
+      if(!job)return
+      pending.delete(msg.id)
+      if(msg.error)job.reject(new Error(msg.error))
+      else job.resolve(msg.value)
+    })
+    child.on('close',()=>{
+      for(const job of pending.values())job.reject(new Error('worker unavailable'))
+      pending.clear()
+    })
+    for(const key of ['Inventory','InventoryPreview','InventoryDiff','CancelInventory','Scan',
+      'LoadSettings','SaveSettings','GetStats','GetHistory','Preview','ResolveSession','CopyText']){
+      assert.ok(manifest.methods.includes(key),key)
+    }
+    return (method,...args)=>new Promise((resolve,reject)=>{
+      const id=String(++seq)
+      pending.set(id,{resolve,reject})
+      child.stdin.write(JSON.stringify({protocol:2,id,method,args})+'\n')
+    })
   }
   function history(file){
     const rows=[
@@ -137,7 +173,7 @@ test('two agent junctions share one copy and retain both managers',t=>{
   assert.deepEqual(snapshot(),before)
 })
 
-test('CLI history and legacy plugin methods still refer to the same session',async t=>{
+test('CLI history and native plugin methods refer to the same session',async t=>{
   const {write,history,cli,plugin,snapshot}=fixture(t)
   const file=write('.codex/skills/demo-use/SKILL.md','demo-content')
   history(file)
@@ -157,6 +193,7 @@ test('CLI history and legacy plugin methods still refer to the same session',asy
   assert.equal((await call('Preview',{},'demo-use')).Content,'demo-content')
   assert.equal(await call('ResolveSession',{},'demo-use',0),'demo-session')
   assert.equal((await call('Inventory','')).Items[0].Count,1)
+  assert.equal(await call('CopyText','demo-content'),true)
   assert.deepEqual(snapshot(),before)
 })
 
@@ -215,7 +252,7 @@ test('a pipelined cancel overtakes ordinary calls and leaves the plugin usable',
   assert.equal(await call('CancelInventory'),false)
 })
 
-test('malformed settings, invalid options and worker failures do not leak input',t=>{
+test('malformed settings and invalid options do not leak input',t=>{
   const {home,write,cli,snapshot}=fixture(t)
   write('.config/hmck/skill-stats/settings.json','{"demo-credential":')
   write('.codex/skills/demo-use/SKILL.md','demo-content')
@@ -225,26 +262,5 @@ test('malformed settings, invalid options and worker failures do not leak input'
   assert.equal(report.copies,1)
   cli(['inventory','--demo-credential='+remote],2)
   cli(['inventory','--project',home+'\n'+remote],2)
-  cli(['inventory'],1,{SKILL_STATS_WORKER:path.join(home,'demo-credential.exe')})
   assert.deepEqual(snapshot(),before)
-})
-
-test('allowlist handles null arrays, untrusted fields, ambiguous history and multiple managers',async()=>{
-  const fake={
-    ID:remote,Project:remote,Directory:remote,Name:'git.example.invalid',Original:'sk-demo-credential',
-    SafeSource:remote,Scope:remote,Last:remote,Baseline:remote,Count:remote,Manager:'Skills CLI、Magpie、demo-private',
-    Entries:[{Agent:remote,Scope:remote,Path:remote}],Sources:[{Repo:remote,Path:remote,Manager:remote}],
-    Issues:[{Code:'managers',Message:remote},{Code:'reference-cross',Message:remote},{Code:remote}]
-  }
-  const call=async key=>key==='Inventory'?{
-    Items:[fake,{ID:'demo-2',Name:'demo-use',Ambiguous:true,Entries:null,Sources:null,Issues:null}],
-    Diagnostics:null
-  }:{}
-  const report=await adapter.query(call,'inventory',{issues:true})
-  assert.doesNotMatch(JSON.stringify(report),/git\.example|demo-private|demo-credential|https:/)
-  assert.deepEqual(report.items[0].managers,['Skills CLI','Magpie'])
-  assert.equal(report.items[0].manager,'Skills CLI、Magpie')
-  assert.deepEqual(report.items[0].issues,['managers','reference-cross','unknown'])
-  assert.deepEqual(report.items[1].issues,['ambiguous'])
-  assert.deepEqual(report.items[1].entries,[])
 })

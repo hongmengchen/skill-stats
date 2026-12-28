@@ -117,7 +117,7 @@ fn preview_images(root: &Path, skill_rel_dir: &Path, images: &[String]) -> Optio
     const MAX_TOTAL: usize = 4 << 20;
     let mut out = BTreeMap::new();
     let mut total = 0usize;
-    let base = Url::parse("http://skill.local/").ok()?;
+    let base = Url::parse("http://skill.invalid/").ok()?;
 
     for (i, source) in images.iter().enumerate() {
         if i >= 64 || out.len() >= MAX_IMAGES || total >= MAX_TOTAL {
@@ -129,7 +129,7 @@ fn preview_images(root: &Path, skill_rel_dir: &Path, images: &[String]) -> Optio
         let Ok(parsed) = base.join(source) else {
             continue;
         };
-        if parsed.scheme() != "http" || parsed.host_str() != Some("skill.local") || parsed.query().is_some() || parsed.fragment().is_some() {
+        if parsed.scheme() != "http" || parsed.host_str() != Some("skill.invalid") || parsed.query().is_some() || parsed.fragment().is_some() {
             continue;
         }
         if source.contains(':') {

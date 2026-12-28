@@ -25,7 +25,8 @@ function connect(home, env) {
   createInterface({input:worker.stdout}).on('line', line => {
     const response = JSON.parse(line)
     const {id, value, error} = response
-    assert.deepEqual(Object.keys(response).sort(), error ? ['error','id','value'] : ['id','value'])
+    assert.deepEqual(Object.keys(response).sort(), error ? ['error','id','protocol'] : ['id','protocol','value'])
+    assert.equal(response.protocol, 2)
     assert.ok(pending.has(id))
     const job = pending.get(id)
     pending.delete(id)
@@ -36,7 +37,7 @@ function connect(home, env) {
     return new Promise((resolve,reject) => {
       const id = String(++serial)
       pending.set(id, {resolve,reject})
-      worker.stdin.write(JSON.stringify({id,method,args})+'\n')
+      worker.stdin.write(JSON.stringify({protocol:2,id,method,args})+'\n')
     })
   }
   async function stop() {
@@ -66,16 +67,12 @@ async function verify(home) {
     type:'message', role:'user', content:[{text:'<skill><name>example</name><path>'+file+'</path></skill>'}]}}
   const data = [{type:'session_meta',payload:{id:'demo-session',cwd:project}},record,record]
   fs.writeFileSync(path.join(source,'sessions','sample.jsonl'),data.map(row=>JSON.stringify(row)).join('\n'))
-  const worker = process.env.SKILL_STATS_WORKER || path.join(root,'stats-worker.exe')
-  fs.copyFileSync(worker,path.join(home,'stats-worker.exe'))
-  for (const rel of ['cli.cjs','backend.cjs','runtime/terminal.cjs']) {
-    fs.mkdirSync(path.dirname(path.join(home,rel)),{recursive:true})
-    fs.copyFileSync(path.join(root,rel),path.join(home,rel))
-  }
+  const worker = process.env.SKILL_STATS_WORKER || path.join(root,'native','dist','skill-stats.exe')
+  fs.copyFileSync(worker,path.join(home,manifest.entries.service.file))
   fs.copyFileSync(path.join(root,'v2/plugin.json'),path.join(home,'plugin.json'))
   fs.cpSync(path.join(root,'web'),path.join(home,'ui'),{recursive:true})
   function cli(...args) {
-    const result = spawnSync(process.execPath,['cli.cjs',...args,'--json'],{
+    const result = spawnSync(path.join(home,manifest.entries.cli.file),[...args,'--json'],{
       cwd:home, env, windowsHide:true, encoding:'utf8', timeout:15000
     })
     assert.ifError(result.error)

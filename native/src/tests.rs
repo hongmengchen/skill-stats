@@ -194,10 +194,7 @@ fn fs_guard_rejects_traversal_and_checks_directory() {
         if status.success() {
             let meta = fs::symlink_metadata(&link).unwrap();
             let kind = link_kind(&link, &meta);
-            assert!(
-                kind == "junction" || kind == "symlink",
-                "expected junction or symlink, got {kind}"
-            );
+            assert_eq!(kind, "junction", "expected junction, got {kind}");
             assert!(check_directory(&link).is_err(), "linked dir must be rejected by check_directory");
         }
     }
