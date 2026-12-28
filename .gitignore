@@ -8,3 +8,7 @@
 /src-tauri/target/
 /src-tauri/gen/
 /v2/out/
+
+# Native Rust build outputs
+/native/target/
+/native/dist/

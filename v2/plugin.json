@@ -1,7 +1,7 @@
 {
   "id": "skill-stats",
   "name": "Skill Stats",
-  "version": "2.0.4",
+  "version": "2.1.0",
   "protocol": 2,
   "engines": {
     "harnessDesk": "^2.0.0"
@@ -13,15 +13,15 @@
     "gui": "ui/index.html",
     "service": {
       "runtime": "native",
-      "file": "stats-worker.exe"
+      "file": "skill-stats.exe"
     },
     "cli": {
-      "runtime": "node",
-      "file": "cli.cjs"
+      "runtime": "native",
+      "file": "skill-stats.exe"
     },
     "tui": {
-      "runtime": "node",
-      "file": "cli.cjs",
+      "runtime": "native",
+      "file": "skill-stats.exe",
       "args": [
         "tui"
       ]

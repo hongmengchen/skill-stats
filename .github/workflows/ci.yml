@@ -25,6 +25,18 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Test and build native Rust backend
+        run: |
+          cargo test --locked --manifest-path native/Cargo.toml
+          if ($LASTEXITCODE) { throw "native cargo test failed" }
+          cargo build --release --locked --manifest-path native/Cargo.toml
+          if ($LASTEXITCODE) { throw "native cargo build failed" }
+          New-Item -ItemType Directory -Force native/dist | Out-Null
+          Copy-Item -Force native/target/release/skill-stats-native.exe native/dist/skill-stats.exe
+          $ver = & native/dist/skill-stats.exe --version --json | ConvertFrom-Json
+          $manifest = Get-Content v2/plugin.json -Raw | ConvertFrom-Json
+          if ($LASTEXITCODE -or $ver.id -ne $manifest.id -or $ver.version -ne $manifest.version) { throw "native version mismatch" }
       - run: go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico assets/icon.ico -o icon_windows_amd64.syso
       - run: go vet ./...
       - run: go test ./...
