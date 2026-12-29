@@ -1,53 +1,15 @@
 // node tests/ui-v2.cjs with Playwright and SKILL_STATS_WORKER set.
 // Only the Rust transport, clipboard and updater are simulated.
 const assert = require('node:assert/strict')
-const {spawn, spawnSync} = require('node:child_process')
-const {once} = require('node:events')
+const {spawnSync} = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const {createInterface} = require('node:readline')
-const {chromium} = require('playwright')
+const {chromium} = require('playwright-core')
 const manifest = require('../v2/plugin.json')
 const root = path.resolve(__dirname, '..')
 
-function connect(home, env) {
-  const worker = spawn(path.join(home, manifest.entries.service.file), [], {
-    env, cwd:home, windowsHide:true, stdio:['pipe','pipe','pipe']
-  })
-  const pending = new Map()
-  let serial = 0
-  const closed = once(worker, 'close')
-  worker.on('close', () => {
-    for (const {reject} of pending.values()) reject(Error('worker stopped'))
-    pending.clear()
-  })
-  createInterface({input:worker.stdout}).on('line', line => {
-    const response = JSON.parse(line)
-    const {id, value, error} = response
-    assert.deepEqual(Object.keys(response).sort(), error ? ['error','id','protocol'] : ['id','protocol','value'])
-    assert.equal(response.protocol, 2)
-    assert.ok(pending.has(id))
-    const job = pending.get(id)
-    pending.delete(id)
-    if (error) job.reject(Error(error))
-    else job.resolve(value)
-  })
-  function invoke(method,...args) {
-    return new Promise((resolve,reject) => {
-      const id = String(++serial)
-      pending.set(id, {resolve,reject})
-      worker.stdin.write(JSON.stringify({protocol:2,id,method,args})+'\n')
-    })
-  }
-  async function stop() {
-    worker.stdin.end()
-    const timer = setTimeout(()=>worker.kill(),3000)
-    try { assert.deepEqual(await closed,[0,null]) }
-    finally { clearTimeout(timer) }
-  }
-  return {invoke,stop}
-}
+const {connect} = require('./native-worker.cjs')
 
 async function verify(home) {
   const profile = path.join(home,'profile')
@@ -80,9 +42,13 @@ async function verify(home) {
     return JSON.parse(result.stdout)
   }
   assert.deepEqual(cli('--version'),{id:manifest.id,version:manifest.version})
+  env.HMCK_DISABLE_STATS_INDEX='1'
   assert.equal(cli('rank','--project',project).Total,1)
   assert.equal(cli('history','--skill','example').length,1)
-  assert.ok(!fs.existsSync(profile),'CLI must not create the profile')
+  assert.ok(!fs.existsSync(profile),'Read-only CLI must not create the profile when the index is disabled')
+  delete env.HMCK_DISABLE_STATS_INDEX
+  assert.equal(cli('rank','--project',project).Total,1)
+  assert.deepEqual(fs.readdirSync(path.join(profile,'skill-stats')),['scan-v2.sqlite'],'Only the scan index may be created')
   const {invoke,stop} = connect(home,env)
   let browser
   try {
@@ -98,7 +64,7 @@ async function verify(home) {
     page.on('pageerror',err=>errors.push(err.message))
     await page.route('**/*',route=>{
       const url = new URL(route.request().url())
-      if (url.origin==='https://demo.invalid' && /^\/ui\/[\w-]+\.(?:html|css|m?js|png|svg)$/.test(url.pathname)) {
+      if (url.origin==='https://demo.invalid' && /^\/ui\/[\w-]+(?:\.bundle)?\.(?:html|css|m?js|png|svg)$/.test(url.pathname)) {
         return route.fulfill({path:path.join(home,url.pathname)})
       }
       errors.push('Unexpected request: '+url.href)

@@ -1,0 +1,19 @@
+{
+  "name": "skill-stats-ui",
+  "private": true,
+  "packageManager": "pnpm@11.27.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "pnpm run typecheck && esbuild v2/ui/app.ts --platform=browser --bundle --format=esm --target=es2022 --charset=utf8 --outfile=web/app.bundle.js",
+    "test": "node --test tests/ranking.test.mjs tests/inventory.test.cjs",
+    "test:ui": "pnpm run build && node tests/ui-inventory.cjs --worker && node tests/ui-owned.cjs && node tests/ui-v2.cjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "esbuild": "0.28.2",
+    "@tanstack/query-core": "5.109.0",
+    "@tanstack/virtual-core": "3.22.2",
+    "playwright-core": "1.66.1"
+  },
+  "type": "module"
+}

@@ -7,29 +7,29 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="inventory.css">
   <link rel="stylesheet" href="owned.css">
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.bundle.js"></script>
 </head>
 <body>
   <header>
     <img src="icon.svg" alt="">
     <h1>Skill Stats</h1>
     <nav aria-label="页面">
-      <button id="usage-tab" aria-controls="usage" aria-pressed="true">使用排行</button>
-      <button id="inventory-tab" aria-controls="inventory" aria-pressed="false">技能库</button>
-      <button id="owned-tab" aria-controls="owned" aria-pressed="false">我的技能</button>
+      <button type="button" id="usage-tab" aria-controls="usage" aria-pressed="true">使用排行</button>
+      <button type="button" id="inventory-tab" aria-controls="inventory" aria-pressed="false">技能库</button>
+      <button type="button" id="owned-tab" aria-controls="owned" aria-pressed="false">我的技能</button>
     </nav>
     <div class="spacer"></div>
-    <button id="cancel-scan" hidden>取消扫描</button>
-    <button id="refresh"><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7"/></svg>刷新</button>
-    <button id="settings">设置</button>
+    <button type="button" id="cancel-scan" hidden>取消扫描</button>
+    <button type="button" id="refresh"><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7"/></svg>刷新</button>
+    <button type="button" id="settings">设置</button>
   </header>
   <main id="usage">
     <section class="filters" aria-label="筛选">
       <div id="agents" role="group" aria-label="Agent">
-        <button data-agent="" aria-pressed="true">全部</button>
-        <button data-agent="Codex" aria-pressed="false"><img src="codex.png" alt="">Codex</button>
-        <button data-agent="Claude Code" aria-pressed="false"><img src="claude.png" alt="">Claude Code</button>
-        <button data-agent="Antigravity" aria-pressed="false"><img src="antigravity.png" alt="">Antigravity</button>
+        <button type="button" data-agent="" aria-pressed="true">全部</button>
+        <button type="button" data-agent="Codex" aria-pressed="false"><img src="codex.png" alt="">Codex</button>
+        <button type="button" data-agent="Claude Code" aria-pressed="false"><img src="claude.png" alt="">Claude Code</button>
+        <button type="button" data-agent="Antigravity" aria-pressed="false"><img src="antigravity.png" alt="">Antigravity</button>
       </div>
       <select id="period" aria-label="时间范围">
         <option value="1">今天</option><option value="7">近 7 天</option>
@@ -54,7 +54,7 @@
       </section>
       <section class="panel" id="details" hidden>
         <div class="detail-head">
-          <div class="title-row"><h2 id="name"></h2><button id="locate">在技能库查看</button><button id="preview" aria-haspopup="dialog">预览 SKILL.md</button></div>
+          <div class="title-row"><h2 id="name"></h2><button type="button" id="locate">在技能库查看</button><button type="button" id="preview" aria-haspopup="dialog">预览 SKILL.md</button></div>
           <p id="last"></p>
           <div class="counts"><span>合计 <b id="count"></b></span><span><i class="codex"></i>Codex <b id="codex"></b></span><span><i class="claude"></i>Claude Code <b id="claude"></b></span><span><i class="gravity"></i>Antigravity <b id="gravity"></b></span></div>
           <div class="plot-title"><small id="span"></small><small id="point"></small></div>
@@ -62,8 +62,8 @@
         </div>
         <div class="heading">
           <div id="history-mode" role="group" aria-label="使用记录视图">
-            <button aria-pressed="true" id="by-session">按会话</button>
-            <button aria-pressed="false" id="by-time">逐次记录</button>
+            <button type="button" aria-pressed="true" id="by-session">按会话</button>
+            <button type="button" aria-pressed="false" id="by-time">逐次记录</button>
           </div>
           <small id="summary"></small>
         </div>
@@ -89,7 +89,7 @@
         <option value="unknown">来源未知 / 未核验</option>
       </select>
       <label class="issue-toggle"><input type="checkbox" id="issues-only">仅异常</label>
-      <button id="reset-filters" hidden>清除筛选</button>
+      <button type="button" id="reset-filters" hidden>清除筛选</button>
     </section>
     <section class="metrics" aria-label="扫描总览">
       <div>现有技能<strong id="inv-skills">—</strong></div>
@@ -115,11 +115,11 @@
   </main>
   <main id="owned" hidden>
     <section class="owned-source" aria-label="个人技能仓库">
-      <form id="owned-bind">
+      <div id="owned-bind" role="group" aria-label="绑定仓库">
         <label for="owned-repository">公开 GitHub 仓库</label>
         <input id="owned-repository" type="text" placeholder="owner/repo 或 GitHub 仓库链接" autocomplete="off" spellcheck="false" required>
-        <button class="primary" type="submit">绑定仓库</button>
-      </form>
+        <button class="primary" type="button" id="owned-submit">绑定仓库</button>
+      </div>
       <p id="owned-source-info">绑定仓库后读取默认分支上的 SKILL.md。</p>
     </section>
     <div id="owned-message" role="status" aria-live="polite" hidden></div>
@@ -142,7 +142,7 @@
     <footer><span id="owned-status" role="status"></span><span>GitHub 远程快照 · 只读</span></footer>
   </main>
   <dialog id="compare" aria-labelledby="compare-heading">
-    <div class="title-row"><h2 id="compare-heading">副本对比</h2><button id="close-compare" autofocus>关闭</button></div>
+    <div class="title-row"><h2 id="compare-heading">副本对比</h2><button type="button" id="close-compare" autofocus>关闭</button></div>
     <div class="pair">
       <div><small>左侧 · 当前副本</small><strong id="left-name"></strong><small id="left-path"></small></div>
       <label>右侧 · 对比副本<select id="other-copy"></select><small id="right-path"></small></label>
@@ -156,12 +156,12 @@
     </div>
   </dialog>
   <dialog id="reader" aria-labelledby="skill-heading">
-    <div class="title-row"><h2 id="skill-heading"></h2><button id="close-preview" autofocus>关闭</button></div>
+    <div class="title-row"><h2 id="skill-heading"></h2><button type="button" id="close-preview" autofocus>关闭</button></div>
     <p id="location"></p>
     <div class="reader-toolbar">
       <div id="reader-modes" role="tablist" aria-label="文件显示方式">
-        <button id="reader-preview" role="tab" aria-selected="true" aria-controls="rendered">预览</button>
-        <button id="reader-source" role="tab" aria-selected="false" aria-controls="markdown" tabindex="-1">源码</button>
+        <button type="button" id="reader-preview" role="tab" aria-selected="true" aria-controls="rendered">预览</button>
+        <button type="button" id="reader-source" role="tab" aria-selected="false" aria-controls="markdown" tabindex="-1">源码</button>
       </div>
       <span id="reader-message" role="status"></span>
       <button id="copy-markdown" class="icon-button" type="button" title="复制 Markdown 源码" aria-label="复制 Markdown 源码" disabled>
@@ -173,7 +173,7 @@
     <pre tabindex="0" id="markdown" role="tabpanel" aria-labelledby="reader-source" hidden></pre>
   </dialog>
   <dialog id="config" aria-label="设置">
-    <form id="paths">
+    <div id="paths" role="group" aria-label="目录设置">
       <h2>数据目录</h2>
       <p>填写本机配置根目录。留空时使用环境变量或默认位置。</p>
       <label>Codex<input id="cx" placeholder="~/.codex" spellcheck="false"></label>
@@ -185,15 +185,15 @@
       <label>个人技能仓库<textarea id="repositories" rows="2" placeholder="C:\work\demo-skills" spellcheck="false"></textarea></label>
       <label>Magpie 配置根目录<input id="magpie" placeholder="~/.config/magpie" spellcheck="false"></label>
       <p id="settings-error" role="alert" hidden></p>
-      <label>外观<select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><div class="actions"><button type="button" id="cancel">取消</button><button class="primary">保存并刷新</button></div>
-    </form>
+      <label>外观<select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><div class="actions"><button type="button" id="cancel">取消</button><button class="primary" id="save-settings" type="button">保存并刷新</button></div>
+    </div>
     <section class="updates" aria-label="应用更新">
       <div><h2>应用更新</h2><span id="version"></span></div>
-      <button id="check">检查更新</button>
+      <button type="button" id="check">检查更新</button>
       <div id="releaseInfo" hidden>
         <strong id="releaseVersion"></strong>
         <p id="releaseNotes" tabindex="0"></p>
-        <button id="releaseLink">完整发布说明 ↗</button>
+        <button type="button" id="releaseLink">完整发布说明 ↗</button>
       </div>
       <p id="updateStatus" role="status">手动检查 GitHub 上的最新正式版。</p>
     </section>

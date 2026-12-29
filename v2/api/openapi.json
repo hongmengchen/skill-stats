@@ -1,0 +1,1276 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "skill-stats IPC",
+    "version": "2.0",
+    "description": "Local protocol 2. Paths are logical operation IDs. Transport is Desk IPC."
+  },
+  "paths": {
+    "/skill-stats/Scan": {
+      "post": {
+        "operationId": "callScan",
+        "x-ipc-arguments": [
+          "codex",
+          "claude",
+          "antigravity"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codex": {
+                    "type": "string"
+                  },
+                  "claude": {
+                    "type": "string"
+                  },
+                  "antigravity": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "codex",
+                  "claude"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/CancelScan": {
+      "post": {
+        "operationId": "callCancelScan",
+        "x-ipc-arguments": [],
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/GetStats": {
+      "post": {
+        "operationId": "callGetStats",
+        "x-ipc-arguments": [
+          "filter"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "filter": {
+                    "$ref": "#/components/schemas/Filter"
+                  }
+                },
+                "required": [
+                  "filter"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "Days": {
+                      "type": "integer"
+                    },
+                    "Total": {
+                      "type": "integer"
+                    },
+                    "Ranks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Ranking"
+                      }
+                    }
+                  },
+                  "required": [
+                    "Days",
+                    "Total",
+                    "Ranks"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/GetHistory": {
+      "post": {
+        "operationId": "callGetHistory",
+        "x-ipc-arguments": [
+          "filter",
+          "skill"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "filter": {
+                    "$ref": "#/components/schemas/Filter"
+                  },
+                  "skill": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "filter",
+                  "skill"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Usage"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/LoadSettings": {
+      "post": {
+        "operationId": "callLoadSettings",
+        "x-ipc-arguments": [
+          "codex",
+          "claude"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codex": {
+                    "type": "string"
+                  },
+                  "claude": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/SaveSettings": {
+      "post": {
+        "operationId": "callSaveSettings",
+        "x-ipc-arguments": [
+          "input"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "$ref": "#/components/schemas/Preferences"
+                  }
+                },
+                "required": [
+                  "input"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/ResolveSession": {
+      "post": {
+        "operationId": "callResolveSession",
+        "x-ipc-arguments": [
+          "filter",
+          "skill",
+          "index"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "filter": {
+                    "$ref": "#/components/schemas/Filter"
+                  },
+                  "skill": {
+                    "type": "string"
+                  },
+                  "index": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "filter",
+                  "skill",
+                  "index"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/Preview": {
+      "post": {
+        "operationId": "callPreview",
+        "x-ipc-arguments": [
+          "filter",
+          "skill"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "filter": {
+                    "$ref": "#/components/schemas/Filter"
+                  },
+                  "skill": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "filter",
+                  "skill"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewData"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/CopyText": {
+      "post": {
+        "operationId": "callCopyText",
+        "x-ipc-arguments": [
+          "text"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/Inventory": {
+      "post": {
+        "operationId": "callInventory",
+        "x-ipc-arguments": [
+          "path"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/SecurityAudit": {
+      "post": {
+        "operationId": "callSecurityAudit",
+        "x-ipc-arguments": [
+          "path"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/InventoryPreview": {
+      "post": {
+        "operationId": "callInventoryPreview",
+        "x-ipc-arguments": [
+          "id"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewData"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/InventoryDiff": {
+      "post": {
+        "operationId": "callInventoryDiff",
+        "x-ipc-arguments": [
+          "left",
+          "right"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "left": {
+                    "type": "string"
+                  },
+                  "right": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "left",
+                  "right"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileDiff"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/CancelInventory": {
+      "post": {
+        "operationId": "callCancelInventory",
+        "x-ipc-arguments": [],
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/OwnedBinding": {
+      "post": {
+        "operationId": "callOwnedBinding",
+        "x-ipc-arguments": [],
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/BindOwnedRepository": {
+      "post": {
+        "operationId": "callBindOwnedRepository",
+        "x-ipc-arguments": [
+          "path"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnedSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skill-stats/RefreshOwnedRepository": {
+      "post": {
+        "operationId": "callRefreshOwnedRepository",
+        "x-ipc-arguments": [],
+        "responses": {
+          "200": {
+            "description": "Decoded IPC value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnedSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Filter": {
+        "type": "object",
+        "properties": {
+          "Start": {
+            "type": "string"
+          },
+          "End": {
+            "type": "string"
+          },
+          "Project": {
+            "type": "string"
+          },
+          "Agent": {
+            "type": "string"
+          }
+        }
+      },
+      "Preferences": {
+        "type": "object",
+        "properties": {
+          "Codex": {
+            "type": "string"
+          },
+          "Claude": {
+            "type": "string"
+          },
+          "Antigravity": {
+            "type": "string"
+          },
+          "Theme": {
+            "type": "string"
+          },
+          "Projects": {
+            "type": "string"
+          },
+          "Repositories": {
+            "type": "string"
+          },
+          "Magpie": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Codex",
+          "Claude",
+          "Antigravity",
+          "Theme",
+          "Projects",
+          "Repositories",
+          "Magpie"
+        ]
+      },
+      "Ranking": {
+        "type": "object",
+        "properties": {
+          "Skill": {
+            "type": "string"
+          },
+          "Count": {
+            "type": "integer"
+          },
+          "Codex": {
+            "type": "integer"
+          },
+          "Claude": {
+            "type": "integer"
+          },
+          "Antigravity": {
+            "type": "integer"
+          },
+          "Sessions": {
+            "type": "integer"
+          },
+          "Last": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Skill",
+          "Count",
+          "Codex",
+          "Claude",
+          "Antigravity",
+          "Sessions",
+          "Last"
+        ]
+      },
+      "Usage": {
+        "type": "object",
+        "properties": {
+          "Skill": {
+            "type": "string"
+          },
+          "Agent": {
+            "type": "string"
+          },
+          "Project": {
+            "type": "string"
+          },
+          "Source": {
+            "type": "string"
+          },
+          "Title": {
+            "type": "string"
+          },
+          "SessionGroup": {
+            "type": "integer"
+          },
+          "At": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Skill",
+          "Agent",
+          "Project",
+          "Source",
+          "Title",
+          "SessionGroup",
+          "At"
+        ]
+      },
+      "ScanReport": {
+        "type": "object",
+        "properties": {
+          "Sessions": {
+            "type": "integer"
+          },
+          "Skipped": {
+            "type": "integer"
+          },
+          "Failed": {
+            "type": "integer"
+          },
+          "Missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "Cancelled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Sessions",
+          "Skipped",
+          "Failed",
+          "Missing"
+        ]
+      },
+      "Issue": {
+        "type": "object",
+        "properties": {
+          "Code": {
+            "type": "string"
+          },
+          "Message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Code",
+          "Message"
+        ]
+      },
+      "Evidence": {
+        "type": "object",
+        "properties": {
+          "Manager": {
+            "type": "string"
+          },
+          "Repo": {
+            "type": "string"
+          },
+          "Path": {
+            "type": "string"
+          },
+          "Ref": {
+            "type": "string"
+          },
+          "Commit": {
+            "type": "string"
+          },
+          "Hash": {
+            "type": "string"
+          },
+          "Algorithm": {
+            "type": "string"
+          },
+          "Kind": {
+            "type": "string"
+          },
+          "Origin": {
+            "type": "string"
+          },
+          "Dir": {
+            "type": "string"
+          },
+          "From": {
+            "type": "string"
+          },
+          "Agents": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Manager",
+          "Repo",
+          "Path",
+          "Ref",
+          "Commit",
+          "Hash",
+          "Algorithm",
+          "Kind",
+          "Origin",
+          "Dir",
+          "From",
+          "Agents"
+        ]
+      },
+      "Entrance": {
+        "type": "object",
+        "properties": {
+          "Agent": {
+            "type": "string"
+          },
+          "Path": {
+            "type": "string"
+          },
+          "Project": {
+            "type": "string"
+          },
+          "Scope": {
+            "type": "string"
+          },
+          "Link": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Agent",
+          "Path",
+          "Project",
+          "Scope"
+        ]
+      },
+      "InventoryItem": {
+        "type": "object",
+        "properties": {
+          "ID": {
+            "type": "string"
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Original": {
+            "type": "string"
+          },
+          "Directory": {
+            "type": "string"
+          },
+          "Project": {
+            "type": "string"
+          },
+          "Scope": {
+            "type": "string"
+          },
+          "Manager": {
+            "type": "string"
+          },
+          "Maintenance": {
+            "type": "string"
+          },
+          "Distribution": {
+            "type": "string"
+          },
+          "SafeSource": {
+            "type": "string"
+          },
+          "Last": {
+            "type": "string"
+          },
+          "Baseline": {
+            "type": "string"
+          },
+          "Count": {
+            "type": "integer"
+          },
+          "Present": {
+            "type": "boolean"
+          },
+          "Ambiguous": {
+            "type": "boolean"
+          },
+          "Entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entrance"
+            }
+          },
+          "Sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            }
+          },
+          "Issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            }
+          }
+        },
+        "required": [
+          "ID",
+          "Name",
+          "Original",
+          "Directory",
+          "Project",
+          "Scope",
+          "Manager",
+          "Maintenance",
+          "Distribution",
+          "SafeSource",
+          "Last",
+          "Baseline",
+          "Count",
+          "Present",
+          "Ambiguous",
+          "Entries",
+          "Sources",
+          "Issues"
+        ]
+      },
+      "InventoryReport": {
+        "type": "object",
+        "properties": {
+          "Items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryItem"
+            }
+          },
+          "Diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            }
+          },
+          "Skills": {
+            "type": "integer"
+          },
+          "Copies": {
+            "type": "integer"
+          },
+          "Entrances": {
+            "type": "integer"
+          },
+          "Historical": {
+            "type": "integer"
+          },
+          "Cancelled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Items",
+          "Diagnostics",
+          "Skills",
+          "Copies",
+          "Entrances",
+          "Historical",
+          "Cancelled"
+        ]
+      },
+      "FileDiff": {
+        "type": "object",
+        "properties": {
+          "Added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "Missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "Changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "Issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            }
+          }
+        },
+        "required": [
+          "Added",
+          "Missing",
+          "Changed",
+          "Issues"
+        ]
+      },
+      "OwnedSkill": {
+        "type": "object",
+        "properties": {
+          "Name": {
+            "type": "string"
+          },
+          "Description": {
+            "type": "string"
+          },
+          "Path": {
+            "type": "string"
+          },
+          "Content": {
+            "type": "string"
+          },
+          "Metadata": {
+            "type": "string"
+          },
+          "Rendered": {
+            "type": "string"
+          },
+          "MetadataWarning": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Name",
+          "Description",
+          "Path",
+          "Content",
+          "Metadata",
+          "Rendered",
+          "MetadataWarning"
+        ]
+      },
+      "OwnedSnapshot": {
+        "type": "object",
+        "properties": {
+          "Repository": {
+            "type": "string"
+          },
+          "Revision": {
+            "type": "string"
+          },
+          "FetchedAt": {
+            "type": "string"
+          },
+          "Skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnedSkill"
+            }
+          },
+          "SkippedLinks": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "Repository",
+          "Revision",
+          "FetchedAt",
+          "Skills",
+          "SkippedLinks"
+        ]
+      },
+      "PreviewData": {
+        "type": "object",
+        "properties": {
+          "Content": {
+            "type": "string"
+          },
+          "Directory": {
+            "type": "string"
+          },
+          "Rendered": {
+            "type": "string"
+          },
+          "Metadata": {
+            "type": "string"
+          },
+          "Images": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "Truncated": {
+            "type": "boolean"
+          },
+          "ByName": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "Content",
+          "Directory",
+          "Rendered",
+          "Metadata",
+          "Images",
+          "Truncated",
+          "ByName"
+        ]
+      },
+      "Finding": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer"
+          },
+          "snippet": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "recommendation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "severity",
+          "category",
+          "message"
+        ]
+      },
+      "SecurityReport": {
+        "type": "object",
+        "properties": {
+          "scanned": {
+            "type": "integer"
+          },
+          "clean": {
+            "type": "integer"
+          },
+          "info": {
+            "type": "integer"
+          },
+          "warn": {
+            "type": "integer"
+          },
+          "block": {
+            "type": "integer"
+          },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "guidance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "directory": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "manager": {
+                  "type": "string"
+                },
+                "baseline": {
+                  "type": "string"
+                },
+                "risk": {
+                  "type": "string"
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Finding"
+                  }
+                },
+                "recommendations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "directory",
+                "risk",
+                "findings"
+              ]
+            }
+          }
+        },
+        "required": [
+          "scanned",
+          "clean",
+          "info",
+          "warn",
+          "block",
+          "cancelled",
+          "items"
+        ]
+      }
+    }
+  }
+}

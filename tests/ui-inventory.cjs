@@ -2,7 +2,7 @@
 // Optional --worker uses a temporary profile with the compiled plugin.
 const assert = require('node:assert/strict')
 const path = require('node:path')
-const {chromium} = require('playwright')
+const {chromium} = require('playwright-core')
 
 function fixtures() {
   const project = 'C:/work/demo-app'
@@ -54,8 +54,6 @@ function host({data,desk}) {
   const invoke = async (method,...args) => {
     calls.push([method,...args])
     switch (method) {
-      case 'SessionsAvailable':return false
-      case 'Version':return '0.7.0'
       case 'CopyText':state.copied=args[0];return
       case 'LoadSettings':
         if (state.mode==='broken') throw Error('private-settings-error')
@@ -94,8 +92,8 @@ function host({data,desk}) {
       default: throw Error('Unexpected method '+method)
     }
   }
-  if (desk) window.desk = {invoke,on:(event,fn)=>{state[event]=fn}}
-  else window.byName = (name,...args)=>invoke(name.split('.').at(-1),...args)
+  window.desk = {invoke,on:(event,fn)=>{state[event]=fn}}
+  if (!desk) window.__TAURI_INTERNALS__ = {}
 }
 
 async function verify(browser,desk) {
@@ -106,9 +104,7 @@ async function verify(browser,desk) {
   await page.route('**/*',route=>{
     const url = new URL(route.request().url())
     if (url.origin==='https://demo.invalid') {
-      if (url.pathname==='/wails/runtime.js' && !desk) return route.fulfill({
-        contentType:'application/javascript',body:'export const Call={ByName:window.byName}'})
-      if (/^\/[\w-]+\.(?:html|css|m?js|png|svg)$/.test(url.pathname)) return route.fulfill({
+      if (/^\/[\w-]+(?:\.bundle)?\.(?:html|css|m?js|png|svg)$/.test(url.pathname)) return route.fulfill({
         path:path.join(__dirname,'../web',url.pathname.slice(1))})
     }
     errors.push('Unexpected URL: '+url.href)
@@ -299,10 +295,9 @@ async function verify(browser,desk) {
 async function verifyWorker(browser) {
   const fs = require('node:fs')
   const temp = fs.mkdtempSync(path.join(fs.realpathSync.native(require('node:os').tmpdir()),'demo-ui-'))
-  const worker = path.resolve(process.env.SKILL_STATS_WORKER || path.join(__dirname,'../stats-worker.exe'))
+  const worker = path.resolve(process.env.SKILL_STATS_WORKER || path.join(__dirname,'../native/dist/skill-stats.exe'))
   const env = {USERPROFILE:temp, HOME:temp, LOCALAPPDATA:temp, APPDATA:temp, TEMP:temp, TMP:temp,
     SKILL_STATS_WORKER:worker, SystemRoot:process.env.SystemRoot}
-  const handlers = new Map()
   const page = await browser.newPage()
   const errors = []
   page.setDefaultTimeout(8000)
@@ -314,16 +309,13 @@ async function verifyWorker(browser) {
       fs.mkdirSync(dir,{recursive:true})
       fs.writeFileSync(path.join(dir,'SKILL.md'),'# demo-use '+agent+'\n[task](../demo-task/SKILL.md)')
     }
-    const original = process.env
-    try {
-      process.env = env
-      close = await require('../backend.cjs').start({terminal:true,handle:(k,f)=>handlers.set(k,f)})
-    } finally { process.env = original }
-    await page.exposeFunction('invokePlugin',(name,...args)=>handlers.get(name)(null,...args))
+    const rpc = require('./native-worker.cjs').connect(temp, env, worker)
+    close = rpc.stop
+    await page.exposeFunction('invokePlugin',rpc.invoke)
     await page.addInitScript(()=>{ window.desk={invoke:window.invokePlugin} })
     await page.route('**/*',route=>{
       const u = new URL(route.request().url())
-      if (u.origin==='https://demo.invalid' && /^\/[\w-]+\.(?:html|css|m?js|png|svg)$/.test(u.pathname)) {
+      if (u.origin==='https://demo.invalid' && /^\/[\w-]+(?:\.bundle)?\.(?:html|css|m?js|png|svg)$/.test(u.pathname)) {
         return route.fulfill({path:path.join(__dirname,'../web',u.pathname.slice(1))})
       }
       errors.push('Unexpected request')
@@ -348,14 +340,14 @@ async function verifyWorker(browser) {
     assert.deepEqual(errors,[])
     console.log('Inventory UI: plugin worker passed')
   } finally {
-    close?.()
+    await close?.()
     await page.close()
     fs.rmSync(temp,{recursive:true,maxRetries:3})
   }
 }
 
 async function main() {
-  const {isRoot} = await import('../web/inventory.mjs')
+  const {isRoot} = await import('../v2/ui/inventory.ts')
   for (const value of ['','.', 'C:', 'C:/','/','C:/work/..','demo-root','\\demo-root','//demo/share','~/demo','C:/work/*']) {
     assert.equal(isRoot(value),false,value)
   }
