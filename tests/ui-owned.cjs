@@ -1,7 +1,7 @@
 // Uses a local Playwright installation and synthetic data; no real user data is read.
 const assert = require('node:assert/strict')
 const path = require('node:path')
-const {chromium} = require('playwright')
+const {chromium} = require('playwright-core')
 
 function host({desk}) {
   const mock = window.mock = {calls:[], mode:'normal', version:1}
@@ -16,7 +16,6 @@ function host({desk}) {
   const invoke = async (method,...args) => {
     mock.calls.push([method,...args])
     switch (method) {
-      case 'SessionsAvailable': return false
       case 'LoadSettings': return {Theme:'light',Codex:'',Claude:'',Antigravity:'',Projects:'',Repositories:'',Magpie:''}
       case 'Scan': return {Missing:[],Failed:0,Skipped:0,Sessions:0}
       case 'GetStats': return {Total:0,Days:0,Ranks:[]}
@@ -33,8 +32,11 @@ function host({desk}) {
       default: throw Error('Unexpected method '+method)
     }
   }
-  if (desk) window.desk={invoke,on:()=>{}}
-  else window.byName=(name,...args)=>invoke(name.split('.').at(-1),...args)
+  window.desk = {invoke,on:()=>{}}
+  if (!desk) {
+    window.__TAURI_INTERNALS__ = {}
+    Object.defineProperty(navigator, 'clipboard', {value:{writeText:async value=>{mock.copied=value}}})
+  }
 }
 
 async function verify(browser,desk) {
@@ -46,8 +48,7 @@ async function verify(browser,desk) {
   await page.route('**/*',route=>{
     const url=new URL(route.request().url())
     if (url.origin==='https://demo.invalid') {
-      if (url.pathname==='/wails/runtime.js' && !desk) return route.fulfill({contentType:'application/javascript',body:'export const Call={ByName:window.byName}'})
-      if (/^\/[\w-]+\.(?:html|css|m?js|png|svg)$/.test(url.pathname)) return route.fulfill({path:path.join(__dirname,'../web',url.pathname.slice(1))})
+      if (/^\/[\w-]+(?:\.bundle)?\.(?:html|css|m?js|png|svg)$/.test(url.pathname)) return route.fulfill({path:path.join(__dirname,'../web',url.pathname.slice(1))})
     }
     errors.push('Unexpected network request: '+url.href)
     return route.abort()
@@ -113,25 +114,22 @@ async function verifyWorker(browser) {
   const fs=require('node:fs'), os=require('node:os')
   const tempRoot=fs.realpathSync.native(os.tmpdir())
   const temp=fs.mkdtempSync(path.join(tempRoot,'skill-owned-ui-'))
-  const worker=path.resolve(process.env.SKILL_STATS_WORKER || path.join(__dirname,'../stats-worker.exe'))
+  const worker=path.resolve(process.env.SKILL_STATS_WORKER || path.join(__dirname,'../native/dist/skill-stats.exe'))
   const env={USERPROFILE:temp,HOME:temp,LOCALAPPDATA:temp,APPDATA:temp,TEMP:temp,TMP:temp,
     SKILL_STATS_WORKER:worker,SystemRoot:process.env.SystemRoot}
-  const handlers=new Map(), errors=[]
+  const errors=[]
   const page=await browser.newPage({viewport:{width:1150,height:780}})
   page.setDefaultTimeout(60000)
   page.on('pageerror',err=>errors.push(err.message))
   let stop
   try {
-    const original=process.env
-    try {
-      process.env=env
-      stop=await require('../backend.cjs').start({terminal:true,handle:(name,fn)=>handlers.set(name,fn)})
-    } finally { process.env=original }
-    await page.exposeFunction('invokePlugin',(name,...args)=>handlers.get(name)(null,...args))
+    const rpc = require('./native-worker.cjs').connect(temp, env, worker)
+    stop = rpc.stop
+    await page.exposeFunction('invokePlugin',rpc.invoke)
     await page.addInitScript(()=>{window.desk={invoke:window.invokePlugin,on:()=>{}}})
     await page.route('**/*',route=>{
       const url=new URL(route.request().url())
-      if (url.origin==='https://demo.invalid' && /^\/[\w-]+\.(?:html|css|m?js|png|svg)$/.test(url.pathname)) {
+      if (url.origin==='https://demo.invalid' && /^\/[\w-]+(?:\.bundle)?\.(?:html|css|m?js|png|svg)$/.test(url.pathname)) {
         return route.fulfill({path:path.join(__dirname,'../web',url.pathname.slice(1))})
       }
       errors.push('Unexpected network request: '+url.href)
@@ -151,7 +149,7 @@ async function verifyWorker(browser) {
     assert.deepEqual(errors,[])
     console.log('Owned UI: actual plugin worker and public GitHub passed')
   } finally {
-    stop?.()
+    await stop?.()
     await page.close()
     const resolved=fs.realpathSync.native(temp)
     if (path.dirname(resolved)===tempRoot && path.basename(resolved).startsWith('skill-owned-ui-')) fs.rmSync(resolved,{recursive:true,maxRetries:3})

@@ -834,7 +834,7 @@ dependencies = [
 
 [[package]]
 name = "skill-stats-native"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "base64",
  "chrono",

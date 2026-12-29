@@ -31,6 +31,13 @@ jobs:
           if ($LASTEXITCODE) { throw "native cargo build failed" }
           New-Item -ItemType Directory -Force native/dist | Out-Null
           Copy-Item -Force native/target/release/skill-stats-native.exe native/dist/skill-stats.exe
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
+        with:
+          version: 11.27.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: {node-version: 24}
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run build
       - name: Run CLI, RPC, and ranking tests
         run: |
           node --test tests/ranking.test.mjs tests/inventory.test.cjs

@@ -108,7 +108,7 @@
 
 应用在本机解析会话，不上传日志，不安装 Agent 钩子。手动检查或下载更新时会访问 GitHub。绑定公开仓库、刷新「我的技能」，或在已绑定仓库后首次打开该视图时，也会向 GitHub 读取仓库快照。
 
-- 默认情况下，Wails 桌面版和 v1 插件共享 `~/.config/hmck/skill-stats/` 下的仓库绑定和自定义目录。独立应用首次启动可导入旧版 WebView 目录，已有设置优先。压缩日志和至少 128 KiB 的日志使用系统用户缓存目录下的 `hmck/skill-stats/scan-v1.sqlite`。
+- 旧版 Wails 桌面版和 v1 插件共享 `~/.config/hmck/skill-stats/` 下的仓库绑定和自定义目录。独立应用首次启动可导入旧版 WebView 目录，已有设置优先。压缩日志和至少 128 KiB 的日志使用系统用户缓存目录下的 `hmck/skill-stats/scan-v1.sqlite`。
 - 设置 `HMCK_V2_ROOT` 为本机绝对路径后，设置、仓库绑定和 `scan-v2.sqlite` 仅保存在该目录的 `skill-stats/` 下。此模式不导入旧配置，非空小日志也会建立索引。数据源仍取自设置、Agent 环境变量或默认日志目录。
 
 索引包含路径、技能记录和会话标题（可能取自首条消息的短摘要），不保存完整会话。重新扫描时核对文件身份、大小、写入时间和变更时间。无法获取可靠变更信息时回退到内容摘要校验，缓存不可用时直接解析。打开索引时清除写入已超过 30 天的记录。设置环境变量 `HMCK_DISABLE_STATS_INDEX=1` 可禁用磁盘索引，已有缓存可在关闭应用后手动移除。命令行查询不写入索引。预览查询还会显示本机路径和技能文件内容，请谨慎分享截图和 CLI 输出。截图使用合成数据。
@@ -124,7 +124,11 @@ cargo test --locked --manifest-path native/Cargo.toml
 cargo build --release --locked --manifest-path native/Cargo.toml
 New-Item -ItemType Directory -Force native/dist | Out-Null
 Copy-Item -Force native/target/release/skill-stats-native.exe native/dist/skill-stats.exe
-node --test tests/ranking.test.mjs tests/inventory.test.cjs
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm run build
+pnpm test
+# 已配置 Playwright Chromium 时可验证桌面和插件界面
+pnpm run test:ui
 ```
 
 CLI 和插件测试默认使用 `native/dist/skill-stats.exe`。构建到其他位置时，可用 `SKILL_STATS_WORKER` 指定本机可信的构建产物。详见[技能库验收报告](docs/inventory-acceptance.md)。
